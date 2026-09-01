@@ -19,25 +19,27 @@ saw-dss-django/
 
 ## Setup
 ### clone / cd into project
-python -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
+1. `python -m venv venv`
+2. `source venv/bin/activate`        
+For Windows: `venv\Scripts\activate`
 
-pip install -r requirements.txt
+3. `pip install -r requirements.txt`
 
 ### environment variables
-cp .env.example .env
+`cp .env.example .env`
 
 ### database
-python manage.py makemigrations
-python manage.py migrate
-python manage.py createsuperuser
+1. `python manage.py makemigrations`
+2. `python manage.py migrate`
+3. `python manage.py createsuperuser`
 
 ### static assets (Tailwind)
 ### if using django-tailwind or a node build step:
-npm install --prefix theme/static_src   # only if a Tailwind theme app exists
-python manage.py tailwind build         # or `npm run build` in the theme dir
+`npm install --prefix theme/static_src`   # only if a Tailwind theme app exists
+`python manage.py tailwind build`         # or `npm run build` in the theme dir
 
-python manage.py collectstatic --noinput
 
-### run
-python manage.py runserver
+`python manage.py collectstatic --noinput`
+
+### run server
+`python manage.py runserver`
