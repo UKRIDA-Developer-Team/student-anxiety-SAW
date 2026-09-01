@@ -13,7 +13,7 @@ saw-dss-django/
 ├── static/           # CSS, JS, images
 ├── tests/            # Pytest suite
 ├── docs/             # API & setup guides
-├── requirements.txt  # 40+ dependencies
+├── requirements.txt  # 20+ dependencies
 └── DEPLOYMENT.md     # Render guide
 ```
 

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}SAW DSS — Overview{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <p class="hero__eyebrow">Decision support for student wellbeing teams</p>
+    <h1 class="hero__title">A structured way to weigh anxiety-handling interventions.</h1>
+    <p class="hero__lead">
+        This system applies Simple Additive Weighting to help school staff compare
+        intervention options against defined criteria — consistently, and with a
+        visible trail from input data to recommendation.
+    </p>
+</section>
+
+<section class="notice">
+    <h2>What this tool is, and isn't</h2>
+    <p>
+        It ranks options based on data your team provides and criteria your team
+        defines. It does not diagnose, and its output is not a clinical judgment.
+        Every ranking can be traced back to the data and weights behind it.
+    </p>
+</section>
+
+<section class="flow">
+    <h2>How data moves through the system</h2>
+    <ol class="flow__steps">
+        <li>
+            <span class="flow__label">Raw data</span>
+            <p>Source information collected for a project.</p>
+        </li>
+        <li>
+            <span class="flow__label">Processing</span>
+            <p>Explicit, reproducible preparation into a validated dataset.</p>
+        </li>
+        <li>
+            <span class="flow__label">SAW calculation</span>
+            <p>Deterministic scoring against defined criteria and weights.</p>
+        </li>
+        <li>
+            <span class="flow__label">Ranking</span>
+            <p>A recommendation, presented with enough context to understand it.</p>
+        </li>
+    </ol>
+</section>
+{% endblock %}
