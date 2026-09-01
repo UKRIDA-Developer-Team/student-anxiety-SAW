@@ -14,17 +14,16 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+
 from django.contrib import admin
 from django.urls import include, path
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-
     # Server-rendered app routes.
     path("", include("apps.core.urls")),
     path("projects/", include("apps.projects.urls")),
     path("analysis/", include("apps.analysis.urls")),
-
     # REST API routes (Django REST Framework). Per-app api_urls.py files
     # are added under here as endpoints are actually specified.
     # path("api/projects/", include("apps.projects.api_urls")),

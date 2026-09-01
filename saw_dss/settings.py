@@ -27,15 +27,14 @@ environ.Env.read_env(BASE_DIR / ".env")
 # -----------------------------------------------------------------------
 
 SECRET_KEY = env(
-    "DJANGO_SECRET_KEY",
-    default="django-insecure-change-me-in-env-for-any-real-deployment",
+    "DJANGO_SECRET_KEY"
 )
 
-DEBUG = env.bool("DJANGO_DEBUG", default=True)
+DEBUG = env.bool("DJANGO_DEBUG")
 
-ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS")
 
-CSRF_TRUSTED_ORIGINS = env.list("DJANGO_CSRF_TRUSTED_ORIGINS", default=[])
+CSRF_TRUSTED_ORIGINS = env.list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 
 # -----------------------------------------------------------------------
@@ -106,11 +105,9 @@ WSGI_APPLICATION = "saw_dss.wsgi.application"
 
 #   postgres://USER:PASSWORD@HOST:PORT/DBNAME
 
-DATABASE_URL = env("DATABASE_URL", default="")
+DATABASE_URL = env("DATABASE_URL") or ""
 if DATABASE_URL:
-    DATABASES = {
-        "default": dj_database_url.parse(DATABASE_URL, conn_max_age=600)
-    }
+    DATABASES = {"default": dj_database_url.parse(str(DATABASE_URL), conn_max_age=600)}
 else:
     DATABASES = {
         "default": {
@@ -125,7 +122,9 @@ else:
 # -----------------------------------------------------------------------
 
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
+    },
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
@@ -192,6 +191,6 @@ LOGGING = {
     },
     "root": {
         "handlers": ["console"],
-        "level": env("DJANGO_LOG_LEVEL", default="INFO"),
+        "level": env("DJANGO_LOG_LEVEL"),
     },
 }
