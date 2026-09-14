@@ -24,6 +24,7 @@ urlpatterns = [
     path("", include("apps.core.urls")),
     path("projects/", include("apps.projects.urls")),
     path("analysis/", include("apps.analysis.urls")),
+    
     # REST API routes (Django REST Framework). Per-app api_urls.py files
     # are added under here as endpoints are actually specified.
     # path("api/projects/", include("apps.projects.api_urls")),

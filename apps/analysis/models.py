@@ -1,0 +1,182 @@
+"""
+Models for apps.analysis.
+
+Domain: Simple Additive Weighting (SAW) decision support for student
+anxiety handling. Criteria, weights and cost/benefit direction are all
+admin-editable (no hardcoded 9-column schema) so a project can be
+re-configured without touching code.
+
+Two ways of running SAW are supported (see services/saw.py):
+  1. Dataset-based: alternatives are rows from an already-validated
+     dataset owned by another app (e.g. a "Data Mining" app). This app
+     does not store or re-clean that data — it only references it.
+  2. User-defined: alternatives are named entries created directly in
+     this app (Alternative + AlternativeCriterionValue), for ad-hoc
+     "what if" comparisons against the same criteria.
+"""
+from django.db import models
+
+
+class Project(models.Model):
+    """A named SAW workspace: its own criteria, alternatives and runs."""
+
+    name = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.name
+
+
+class Criterion(models.Model):
+    """
+    One SAW criterion (column). `type` decides the normalization formula:
+      - benefit: x / max(x)
+      - cost:    (max(x) - x) / (max(x) - min(x))
+    `name` must match the key used in the raw values dict/row passed
+    into the SAW service functions (e.g. "sleep_hours").
+    """
+
+    class CriterionType(models.TextChoices):
+        BENEFIT = "benefit", "Benefit"
+        COST = "cost", "Cost"
+
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="criteria"
+    )
+    name = models.CharField(
+        max_length=100,
+        help_text="Machine-readable key, must match the raw data column name.",
+    )
+    display_name = models.CharField(max_length=150, blank=True)
+    type = models.CharField(max_length=10, choices=CriterionType.choices)
+    weight = models.FloatField(
+        help_text="SAW weight for this criterion (weights need not sum to 1; "
+        "they are used as given)."
+    )
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+        unique_together = ("project", "name")
+
+    def __str__(self):
+        return f"{self.name} ({self.type}, w={self.weight})"
+
+
+class Alternative(models.Model):
+    """A user-defined, named alternative (manual criterion values)."""
+
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="alternatives"
+    )
+    label = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return self.label
+
+
+class AlternativeCriterionValue(models.Model):
+    """One raw criterion value for one user-defined Alternative."""
+
+    alternative = models.ForeignKey(
+        Alternative, on_delete=models.CASCADE, related_name="criterion_values"
+    )
+    criterion = models.ForeignKey(Criterion, on_delete=models.CASCADE)
+    value = models.FloatField()
+
+    class Meta:
+        unique_together = ("alternative", "criterion")
+
+    def __str__(self):
+        return f"{self.alternative.label} / {self.criterion.name} = {self.value}"
+
+
+class RecommendationGroup(models.Model):
+    """
+    Admin-configurable "action group" (e.g. Belajar/Tidur/Olahraga/
+    Konseling/Rekreasi) mapped to the criteria it is relevant to.
+    Used only by insights.py, never by saw.py.
+    """
+
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="recommendation_groups"
+    )
+    name = models.CharField(max_length=150)
+    threshold = models.FloatField(
+        default=0.6,
+        help_text="An alternative is recommended for this group when its "
+        "average normalized score across the linked criteria is >= this "
+        "value.",
+    )
+    criteria = models.ManyToManyField(Criterion, related_name="recommendation_groups")
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return self.name
+
+
+class AnalysisRun(models.Model):
+    """
+    One execution of the SAW pipeline for a Project. Stores a snapshot
+    of the criteria/weights/types actually used (for traceability, since
+    those are admin-editable and can change later) plus the full result
+    payload so results can be re-fetched without recomputation.
+    """
+
+    class SourceType(models.TextChoices):
+        DATASET = "dataset", "Dataset rows"
+        MANUAL = "manual", "User-defined alternatives"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        RUNNING = "running", "Running"
+        COMPLETED = "completed", "Completed"
+        FAILED = "failed", "Failed"
+
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="runs"
+    )
+    source_type = models.CharField(max_length=10, choices=SourceType.choices)
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.PENDING
+    )
+
+    # Loose reference to externally-owned, already-validated dataset rows
+    # (e.g. Data Mining app). This app does not store or re-clean that
+    # data; it only records enough to know what was used.
+    dataset_reference = models.JSONField(
+        blank=True,
+        null=True,
+        help_text='e.g. {"source": "data_mining.StudentRecord", "ids": [1, 2, 3]}',
+    )
+
+    config_snapshot = models.JSONField(
+        help_text="Criteria/weights/types used at run time, for traceability."
+    )
+    result = models.JSONField(
+        blank=True,
+        null=True,
+        help_text="Full pipeline output: ranking + urgency levels + recommendations.",
+    )
+    error_message = models.TextField(blank=True)
+
+    started_at = models.DateTimeField(blank=True, null=True)
+    finished_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Run #{self.pk} ({self.project.name}, {self.status})"

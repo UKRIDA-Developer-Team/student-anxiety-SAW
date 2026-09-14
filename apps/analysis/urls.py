@@ -1,9 +1,14 @@
 from django.urls import path
 
+from .views import AnalysisRunCreateView, AnalysisRunResultsView
+
 app_name = "analysis"
 
 urlpatterns = [
-    # Data processing / SAW calculation / results routes go here.
-    # Left empty until the SAW methodology and criteria are specified;
-    # see ruleset.md section 9 ("do not invent unspecified requirements").
+    path("analysis/run/", AnalysisRunCreateView.as_view(), name="run"),
+    path(
+        "analysis/runs/<int:run_id>/results/",
+        AnalysisRunResultsView.as_view(),
+        name="run-results",
+    ),
 ]
