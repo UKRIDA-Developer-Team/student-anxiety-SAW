@@ -14,12 +14,23 @@ Two ways of running SAW are supported (see services/saw.py):
      this app (Alternative + AlternativeCriterionValue), for ad-hoc
      "what if" comparisons against the same criteria.
 """
+import uuid
+
+from django.conf import settings
 from django.db import models
 
 
 class Project(models.Model):
     """A named SAW workspace: its own criteria, alternatives and runs."""
 
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="analysis_projects",
+        blank=True,
+        null=True,
+    )
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -45,6 +56,7 @@ class Criterion(models.Model):
         BENEFIT = "benefit", "Benefit"
         COST = "cost", "Cost"
 
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
     project = models.ForeignKey(
         Project, on_delete=models.CASCADE, related_name="criteria"
     )
@@ -71,10 +83,12 @@ class Criterion(models.Model):
 class Alternative(models.Model):
     """A user-defined, named alternative (manual criterion values)."""
 
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
     project = models.ForeignKey(
         Project, on_delete=models.CASCADE, related_name="alternatives"
     )
     label = models.CharField(max_length=255)
+    external_ref = models.CharField(max_length=255, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -87,11 +101,17 @@ class Alternative(models.Model):
 class AlternativeCriterionValue(models.Model):
     """One raw criterion value for one user-defined Alternative."""
 
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
     alternative = models.ForeignKey(
         Alternative, on_delete=models.CASCADE, related_name="criterion_values"
     )
     criterion = models.ForeignKey(Criterion, on_delete=models.CASCADE)
     value = models.FloatField()
+    source = models.CharField(
+        max_length=10,
+        choices=[("manual", "Manual"), ("import", "Import")],
+        default="manual",
+    )
 
     class Meta:
         unique_together = ("alternative", "criterion")
@@ -107,6 +127,7 @@ class RecommendationGroup(models.Model):
     Used only by insights.py, never by saw.py.
     """
 
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
     project = models.ForeignKey(
         Project, on_delete=models.CASCADE, related_name="recommendation_groups"
     )
@@ -144,6 +165,7 @@ class AnalysisRun(models.Model):
         COMPLETED = "completed", "Completed"
         FAILED = "failed", "Failed"
 
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
     project = models.ForeignKey(
         Project, on_delete=models.CASCADE, related_name="runs"
     )

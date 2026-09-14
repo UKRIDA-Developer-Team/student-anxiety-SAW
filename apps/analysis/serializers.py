@@ -1,12 +1,11 @@
 from rest_framework import serializers
 
-from .models import AnalysisRun, Project
+from .models import AnalysisRun
 
 
 class AnalysisRunCreateSerializer(serializers.Serializer):
-    """Validates the body of POST .../analysis/run/."""
+    """Validates the body of POST .../projects/{id}/analysis/run/."""
 
-    project = serializers.PrimaryKeyRelatedField(queryset=Project.objects.all())
     source_type = serializers.ChoiceField(choices=AnalysisRun.SourceType.choices)
 
     # Dataset-based method: rows are supplied already validated/cleaned
@@ -19,12 +18,12 @@ class AnalysisRunCreateSerializer(serializers.Serializer):
 
     # User-defined method: existing Alternative rows under the project.
     alternative_ids = serializers.ListField(
-        child=serializers.IntegerField(), required=False
+        child=serializers.UUIDField(), required=False
     )
 
     # Optional overrides.
     criteria_ids = serializers.ListField(
-        child=serializers.IntegerField(), required=False
+        child=serializers.UUIDField(), required=False
     )
     recommendation_threshold = serializers.FloatField(required=False)
 
@@ -51,14 +50,9 @@ class AnalysisRunSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "project",
-            "source_type",
             "status",
-            "dataset_reference",
             "config_snapshot",
-            "result",
-            "error_message",
             "started_at",
             "finished_at",
-            "created_at",
         ]
         read_only_fields = fields
