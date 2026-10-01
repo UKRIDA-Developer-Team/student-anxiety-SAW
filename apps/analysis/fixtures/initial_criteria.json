@@ -1,0 +1,120 @@
+[
+  {
+    "model": "analysis.project",
+    "pk": 1,
+    "fields": {
+      "name": "Student Anxiety Handling (SAW)",
+      "description": "Default project ported from SPK2026_SAW_cutver.ipynb: 9 anxiety-domain criteria, equal weights (1/9 each), all normalized so higher = more urgent.",
+      "created_at": "2026-01-01T00:00:00Z",
+      "updated_at": "2026-01-01T00:00:00Z"
+    }
+  },
+  {
+    "model": "analysis.criterion",
+    "pk": 1,
+    "fields": {
+      "project": 1,
+      "name": "study_hours_per_day",
+      "display_name": "Study hours per day",
+      "type": "benefit",
+      "weight": 0.1111111111111111,
+      "order": 1
+    }
+  },
+  {
+    "model": "analysis.criterion",
+    "pk": 2,
+    "fields": {
+      "project": 1,
+      "name": "academic_performance",
+      "display_name": "Academic performance",
+      "type": "cost",
+      "weight": 0.1111111111111111,
+      "order": 2
+    }
+  },
+  {
+    "model": "analysis.criterion",
+    "pk": 3,
+    "fields": {
+      "project": 1,
+      "name": "anxiety_score",
+      "display_name": "Anxiety score",
+      "type": "benefit",
+      "weight": 0.1111111111111111,
+      "order": 3
+    }
+  },
+  {
+    "model": "analysis.criterion",
+    "pk": 4,
+    "fields": {
+      "project": 1,
+      "name": "sleep_hours",
+      "display_name": "Sleep hours",
+      "type": "cost",
+      "weight": 0.1111111111111111,
+      "order": 4
+    }
+  },
+  {
+    "model": "analysis.criterion",
+    "pk": 5,
+    "fields": {
+      "project": 1,
+      "name": "physical_activity",
+      "display_name": "Physical activity",
+      "type": "cost",
+      "weight": 0.1111111111111111,
+      "order": 5
+    }
+  },
+  {
+    "model": "analysis.criterion",
+    "pk": 6,
+    "fields": {
+      "project": 1,
+      "name": "financial_stress",
+      "display_name": "Financial stress",
+      "type": "benefit",
+      "weight": 0.1111111111111111,
+      "order": 6
+    }
+  },
+  {
+    "model": "analysis.criterion",
+    "pk": 7,
+    "fields": {
+      "project": 1,
+      "name": "family_expectation",
+      "display_name": "Family expectation",
+      "type": "benefit",
+      "weight": 0.1111111111111111,
+      "order": 7
+    }
+  },
+  {
+    "model": "analysis.criterion",
+    "pk": 8,
+    "fields": {
+      "project": 1,
+      "name": "burnout_score",
+      "display_name": "Burnout score",
+      "type": "benefit",
+      "weight": 0.1111111111111111,
+      "order": 8
+    }
+  },
+  {
+    "model": "analysis.criterion",
+    "pk": 9,
+    "fields": {
+      "project": 1,
+      "name": "stress_level",
+      "display_name": "Stress level",
+      "type": "benefit",
+      "weight": 0.1111111111111111,
+      "order": 9
+    }
+  }
+]

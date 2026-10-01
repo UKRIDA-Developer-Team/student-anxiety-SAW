@@ -1,0 +1,52 @@
+[
+  {
+    "model": "analysis.recommendationgroup",
+    "pk": 1,
+    "fields": {
+      "project": 1,
+      "name": "Belajar",
+      "threshold": 0.6,
+      "criteria": [1, 2]
+    }
+  },
+  {
+    "model": "analysis.recommendationgroup",
+    "pk": 2,
+    "fields": {
+      "project": 1,
+      "name": "Tidur",
+      "threshold": 0.6,
+      "criteria": [4]
+    }
+  },
+  {
+    "model": "analysis.recommendationgroup",
+    "pk": 3,
+    "fields": {
+      "project": 1,
+      "name": "Olahraga",
+      "threshold": 0.6,
+      "criteria": [5]
+    }
+  },
+  {
+    "model": "analysis.recommendationgroup",
+    "pk": 4,
+    "fields": {
+      "project": 1,
+      "name": "Konseling",
+      "threshold": 0.6,
+      "criteria": [3, 8]
+    }
+  },
+  {
+    "model": "analysis.recommendationgroup",
+    "pk": 5,
+    "fields": {
+      "project": 1,
+      "name": "Rekreasi",
+      "threshold": 0.6,
+      "criteria": [6, 7]
+    }
+  }
+]
