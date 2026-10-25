@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Asesmen - Turu Dulu{% endblock %}
+
+{% block content %}
+<form id="assessment-form" data-submit-url="{{ submit_url }}" data-total="{{ total_questions }}" novalidate
+      class="mx-auto max-w-3xl space-y-6 px-4 py-10">
+    {% csrf_token %}
+
+    <section class="rounded-2xl border border-brand-100 bg-surface p-8 shadow-soft">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="rounded-full bg-brand-100 px-3 py-1 text-xs font-bold uppercase text-brand-700">Asesmen Awal</span>
+            <span class="text-xs text-brand-900/60">Estimasi: ± 2 menit pengisian</span>
+        </div>
+        <h1 class="mt-4 text-3xl font-extrabold text-brand-700">Kuesioner Asesmen Kecemasan</h1>
+        <p class="mt-2 text-brand-900/70">Jawab setiap pertanyaan sesuai kondisi yang Anda alami. Tidak ada jawaban benar atau salah.</p>
+
+        <div class="mt-6 border-t border-brand-100 pt-4">
+            <div class="flex justify-between text-sm font-semibold">
+                <span>Progres Evaluasi</span>
+                <span><span id="answered-count">0</span> dari {{ total_questions }} terjawab</span>
+            </div>
+            <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-brand-100"
+                 role="progressbar" aria-valuemin="0" aria-valuemax="{{ total_questions }}" aria-valuenow="0" id="progress-track">
+                <div id="progress-bar" class="h-2 rounded-full bg-brand-500 transition-all duration-300" style="width: 0%"></div>
+            </div>
+        </div>
+        <p id="form-message" class="mt-4 hidden rounded-lg px-4 py-3 text-sm" role="alert"></p>
+    </section>
+
+    {% for section in sections %}
+    <section class="rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft" data-section="{{ section.code }}">
+        <header class="mb-6 flex items-start gap-4">
+            <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-brand-300 text-sm font-bold">{{ forloop.counter|stringformat:"02d" }}</span>
+            <div>
+                <h2 class="text-lg font-bold text-brand-700">{{ section.title }}</h2>
+                <p class="text-sm text-brand-900/70">{{ section.description }}</p>
+            </div>
+        </header>
+
+        <div class="space-y-4">
+            {% for q in section.questions %}
+            <fieldset class="question-card rounded-xl border border-brand-100 p-5 transition" data-question="{{ q.code }}">
+                <legend class="px-1 font-semibold">{{ q.text }}</legend>
+                {% if q.hint %}<p class="px-1 text-xs text-brand-900/60">{{ q.hint }}</p>{% endif %}
+
+                <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                    {% for opt in section.options %}
+                    <label class="cursor-pointer">
+                        <input type="radio" name="{{ q.code }}" value="{{ opt.value }}" class="peer sr-only">
+                        <span class="flex items-center gap-3 rounded-lg border border-brand-100 bg-brand-50/60 px-4 py-3 text-sm transition hover:border-brand-500
+                                     peer-checked:border-brand-500 peer-checked:bg-brand-100 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500
+                                     peer-checked:[&_.dot]:scale-100">
+                            <span class="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border-2 border-brand-500">
+                                <span class="dot h-2.5 w-2.5 scale-0 rounded-full bg-brand-700 transition"></span>
+                            </span>
+                            {{ opt.label }}
+                        </span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </fieldset>
+            {% endfor %}
+        </div>
+    </section>
+    {% endfor %}
+
+    <section class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+        <button type="button" id="reset-btn"
+                class="rounded-full border-2 border-brand-700 px-6 py-3 font-semibold text-brand-700 hover:bg-brand-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/40">
+            Reset Jawaban
+        </button>
+        <button type="submit" id="submit-btn"
+                class="rounded-full bg-brand-300 px-6 py-3 font-bold text-brand-900 shadow-soft transition hover:bg-brand-500 hover:text-white disabled:opacity-60 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/40">
+            Lihat Hasil Analisis
+        </button>
+    </section>
+
+    <section class="grid gap-4 sm:grid-cols-3">
+        <div class="rounded-2xl border border-brand-100 bg-surface p-4"><p class="text-sm font-bold">Bukan Diagnosis</p><p class="mt-1 text-xs text-brand-900/70">Hasil mendukung keputusan, bukan penilaian klinis.</p></div>
+        <div class="rounded-2xl border border-brand-100 bg-surface p-4"><p class="text-sm font-bold">Berbasis Kriteria</p><p class="mt-1 text-xs text-brand-900/70">Peringkat dihitung dari kriteria dan bobot yang ditetapkan.</p></div>
+        <div class="rounded-2xl border border-brand-100 bg-surface p-4"><p class="text-sm font-bold">Dapat Ditelusuri</p><p class="mt-1 text-xs text-brand-900/70">Setiap hasil dapat ditelusuri ke data dan bobot di baliknya.</p></div>
+    </section>
+</form>
+{% endblock %}
+
+{% block extra_scripts %}{% load static %}<script src="{% static 'js/assessment.js' %}"></script>{% endblock %}
