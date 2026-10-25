@@ -1,0 +1,6 @@
+{# Parameter: url_name, key, label, alt (opsional). `current` diwarisi dari base.html #}
+<a href="{% url url_name %}"
+   {% if current == key or current == alt %}aria-current="page"{% endif %}
+   class="group rounded-full px-4 py-2 transition duration-200 hover:bg-white/25 focus:outline-none focus-visible:bg-white/25 focus-visible:ring-2 focus-visible:ring-white/70 {% if current == key or current == alt %}bg-white/20{% endif %}">
+    <span class="inline-block transition-transform duration-200 group-hover:scale-110 group-focus-visible:scale-110 motion-reduce:transform-none">{{ label }}</span>
+</a>

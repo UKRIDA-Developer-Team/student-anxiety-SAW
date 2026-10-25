@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Tentang - Turu Dulu{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-6 px-4 py-10">
+    <section class="rounded-2xl border border-brand-100 bg-surface p-8 shadow-soft">
+        <span class="rounded-full bg-brand-100 px-3 py-1 text-xs font-bold uppercase text-brand-700">Tentang Turu Dulu</span>
+        <h1 class="mt-4 text-3xl font-extrabold text-brand-700">Membantu siswa mengenali gejala kecemasan lebih awal</h1>
+        <p class="mt-3 text-brand-900/75">
+            Turu Dulu adalah alat bantu skrining awal untuk membantu siswa dan pihak sekolah mengambil
+            langkah pertama menuju dukungan yang tepat. Platform ini tidak menggantikan diagnosis
+            atau konsultasi profesional.
+        </p>
+    </section>
+
+    <section class="rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+        <h2 class="text-lg font-bold text-brand-700"><span class="mr-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand-300 text-sm">01</span>Misi Kami</h2>
+        <div class="mt-4 grid gap-3 sm:grid-cols-2">
+            <div class="rounded-xl border border-brand-100 bg-brand-50/60 p-4"><p class="font-semibold">Skrining Awal yang Mudah</p><p class="mt-1 text-sm text-brand-900/70">Pertanyaan disusun agar mudah dipahami dan dijawab.</p></div>
+            <div class="rounded-xl border border-brand-100 bg-brand-50/60 p-4"><p class="font-semibold">Panduan Langkah Berikutnya</p><p class="mt-1 text-sm text-brand-900/70">Hasil membantu memahami langkah yang dapat diambil.</p></div>
+        </div>
+    </section>
+
+    <section class="rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+        <h2 class="text-lg font-bold text-brand-700"><span class="mr-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand-300 text-sm">02</span>Cara Kerja</h2>
+        <p class="mt-2 text-sm text-brand-900/70">
+            Jawaban diproses dengan metode Simple Additive Weighting (SAW): nilai dinormalisasi, dikalikan bobot
+            kriteria, lalu dijumlahkan menjadi peringkat. Setiap hasil dapat ditelusuri ke data dan bobot di baliknya.
+        </p>
+    </section>
+
+    <section class="rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+        <h2 class="text-lg font-bold text-brand-700"><span class="mr-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand-300 text-sm">03</span>Prinsip yang Kami Pegang</h2>
+        <div class="mt-4 grid gap-3 sm:grid-cols-2">
+            <div class="rounded-xl border border-brand-100 bg-brand-50/60 p-4"><p class="font-semibold">Transparan</p><p class="mt-1 text-sm text-brand-900/70">Tujuan skrining dan langkah berikutnya dijelaskan.</p></div>
+            <div class="rounded-xl border border-brand-100 bg-brand-50/60 p-4"><p class="font-semibold">Bukan Diagnosis</p><p class="mt-1 text-sm text-brand-900/70">Hasil perlu dibahas dengan tenaga kesehatan.</p></div>
+        </div>
+    </section>
+
+    {# Bagian "Tim" sengaja belum dibuat: isi dengan nama dan peran tim yang sebenarnya. #}
+
+    <div class="rounded-2xl border border-brand-100 bg-surface p-6 text-center shadow-soft">
+        <a href="{% url 'core:assessment' %}" class="inline-flex rounded-full bg-brand-300 px-8 py-3 font-bold hover:bg-brand-500 hover:text-white">Mulai Skrining Awal Sekarang</a>
+    </div>
+</div>
+{% endblock %}
