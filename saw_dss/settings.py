@@ -209,3 +209,8 @@ LOGGING = {
         "level": env("DJANGO_LOG_LEVEL"),
     },
 }
+# -----------------------------------------------------------------------
+# Portal admin (apps/core/views.admin_login)
+# -----------------------------------------------------------------------
+ADMIN_DASHBOARD_URL = "/portal/admin/dashboard/"
+LOGIN_URL = "core:admin_login"

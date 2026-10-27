@@ -1,0 +1,195 @@
+{% extends "portal_base.html" %}
+{% load static %}
+{% block title %}Dashboard Admin - Turu Dulu{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-start justify-between gap-4">
+    <h1 class="text-3xl font-extrabold leading-tight text-brand-700">Ringkasan Evaluasi &amp;<br>Keputusan</h1>
+    <div class="flex flex-col items-end gap-3">
+        <a href="{% url 'core:admin_questions' %}" class="inline-flex items-center gap-2 rounded-full bg-brand-300 px-5 py-2.5 text-sm font-bold text-brand-900 shadow-soft transition hover:brightness-105">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+            Tambah Pertanyaan Baru
+        </a>
+    </div>
+</div>
+
+{# Kartu statistik #}
+<div class="mt-6 grid gap-5 md:grid-cols-3">
+    {% for card in stat_cards %}
+    <article class="relative overflow-hidden rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+        <div class="absolute -right-8 -top-8 h-24 w-24 rounded-full bg-brand-100" aria-hidden="true"></div>
+        <div class="relative">
+            <p class="text-xs font-bold uppercase tracking-wide text-brand-700">{{ card.label }}</p>
+            <p class="mt-6 flex items-baseline gap-2">
+                <span class="text-5xl font-extrabold text-brand-700">{{ card.value }}</span>
+                <span class="text-sm font-bold text-brand-700">{{ card.unit }}</span>
+            </p>
+        </div>
+    </article>
+    {% endfor %}
+</div>
+
+{# Tren pengisian #}
+<section class="mt-6 rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <div class="flex flex-wrap items-center gap-3">
+                <h2 class="text-xl font-bold text-brand-700">Tren Pengisian Kuesioner</h2>
+                <span class="rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">Real-Time</span>
+            </div>
+            <p class="mt-1 text-sm text-brand-900/70">Fluktuasi intensitas asesmen tidur harian</p>
+        </div>
+
+        <div class="inline-flex rounded-full bg-brand-100 p-1 text-sm">
+            {% for r in ranges %}
+            <a href="?range={{ r }}{% if klasifikasi %}&amp;klasifikasi={{ klasifikasi }}{% endif %}"
+               data-keep-scroll
+               class="rounded-full px-4 py-1.5 font-semibold transition {% if r == range %}bg-brand-300 text-brand-900 shadow-soft{% else %}text-brand-700 hover:bg-white/60{% endif %}"
+               {% if r == range %}aria-current="true"{% endif %}>{{ r }} Hari</a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="mt-5 grid gap-4 rounded-xl bg-brand-100/70 p-4 sm:grid-cols-3">
+        <div>
+            <p class="text-xs font-bold text-brand-700">Rata-rata Harian</p>
+            <p class="mt-1 text-lg font-extrabold text-brand-700">{{ trend.summary.rata_rata }}</p>
+        </div>
+        <div>
+            <p class="text-xs font-bold text-brand-700">Puncak Tertinggi</p>
+            <p class="mt-1 text-lg font-extrabold text-brand-700">{{ trend.summary.puncak }}</p>
+        </div>
+        <div>
+            <p class="text-xs font-bold text-brand-700">Conversion Rate</p>
+            <p class="mt-1 text-lg font-extrabold text-brand-700">{{ trend.summary.conversion }}</p>
+        </div>
+    </div>
+
+    <div class="relative mt-6 h-72">
+        <canvas id="trend-chart" role="img" aria-label="Grafik tren pengisian kuesioner"></canvas>
+    </div>
+    {{ trend|json_script:"trend-data" }}
+</section>
+
+{# Aktivitas responden #}
+<section class="mt-6 rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <div class="flex flex-wrap items-center gap-3">
+                <h2 class="text-xl font-bold text-brand-700">Aktivitas Responden Terbaru</h2>
+                <span class="rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">Live Feed</span>
+            </div>
+            <p class="mt-1 text-sm text-brand-900/70">Daftar evaluasi pengguna yang baru saja menyelesaikan asesmen SPK.</p>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <form method="get" class="flex items-center">
+                <label class="sr-only" for="klasifikasi">Filter klasifikasi</label>
+                <select id="klasifikasi" name="klasifikasi" data-autosubmit
+                        class="rounded-full border border-brand-300/60 bg-white px-4 py-2 text-sm text-brand-900 focus:outline-none focus:ring-2 focus:ring-brand-500/40">
+                    {% for value, label in klasifikasi_options %}
+                    <option value="{{ value }}" {% if value == klasifikasi %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+            <a href="{{ request.get_full_path }}" data-keep-scroll
+               class="inline-flex items-center gap-2 rounded-full bg-brand-300 px-4 py-2 text-sm font-bold text-brand-900 transition hover:brightness-105">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg>
+                Perbarui
+            </a>
+        </div>
+    </div>
+
+    <div class="mt-5 overflow-x-auto">
+        <table class="w-full min-w-[760px] text-left text-sm">
+            <thead class="bg-brand-100 text-xs font-bold uppercase tracking-wide text-brand-700">
+                <tr>
+                    <th scope="col" class="px-4 py-4">ID / Responden</th>
+                    <th scope="col" class="px-4 py-4">Waktu Pengisian</th>
+                    <th scope="col" class="px-4 py-4 text-center">Skor</th>
+                    <th scope="col" class="px-4 py-4 text-center">Kategori</th>
+                    <th scope="col" class="px-4 py-4 text-center">Aksi</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-brand-100">
+                {% for r in page_obj %}
+                <tr class="transition hover:bg-brand-50/60">
+                    <td class="px-4 py-4">
+                        <div class="flex items-center gap-3">
+                            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold {{ r.style.avatar }}">{{ r.initials }}</span>
+                            <div class="min-w-0">
+                                <p class="font-semibold">{{ r.nama }}</p>
+                                <p class="text-xs text-brand-900/60">{{ r.resp_id }} · {{ r.usia }} Thn</p>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="px-4 py-4">
+                        <p class="font-semibold">{{ r.waktu }}</p>
+                        <p class="text-xs text-brand-900/60">{{ r.relatif }}</p>
+                    </td>
+                    <td class="px-4 py-4 text-center">
+                        <span class="inline-flex rounded-full px-4 py-2 text-sm font-bold {{ r.style.skor }}">Skor: {{ r.skor }} / {{ max_skor }}</span>
+                    </td>
+                    <td class="px-4 py-4 text-center">
+                        <span class="inline-flex rounded-full px-3 py-1 text-xs font-semibold {{ r.style.badge }}">{{ r.style.label }}</span>
+                    </td>
+                    <td class="px-4 py-4 text-center">
+                        {% if r.kategori == "kurang_baik" %}
+                        <a href="{{ r.detail_url }}" class="inline-flex items-center gap-2 rounded-full bg-red-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-red-700">
+                            Intervensi Pasien
+                        </a>
+                        {% else %}
+                        <a href="{{ r.detail_url }}" class="inline-flex items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-700">
+                            Lihat Detail Evaluasi
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                        </a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="px-4 py-10 text-center text-brand-900/70">Belum ada responden untuk filter ini.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="mt-5 flex flex-wrap items-center justify-between gap-4">
+        <p class="text-sm font-semibold text-brand-900/80">
+            {% if page_obj.paginator.count %}
+            Menampilkan {{ page_obj.start_index }} – {{ page_obj.end_index }} dari {{ page_obj.paginator.count }} entri responden hari ini
+            {% else %}
+            Tidak ada entri.
+            {% endif %}
+        </p>
+
+        {% if page_obj.paginator.num_pages > 1 %}
+        <nav aria-label="Halaman" class="flex items-center gap-2">
+            {% if page_obj.has_previous %}
+            <a href="?page={{ page_obj.previous_page_number }}{{ filter_qs }}" class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-brand-700 hover:bg-brand-300" aria-label="Halaman sebelumnya">‹</a>
+            {% endif %}
+
+            {% for p in page_window %}
+                {% if p %}
+                <a href="?page={{ p }}{{ filter_qs }}"
+                   class="flex h-9 min-w-9 items-center justify-center rounded-full px-3 text-sm transition {% if p == page_obj.number %}bg-brand-300 font-bold text-brand-900{% else %}bg-white text-brand-700 hover:bg-brand-100{% endif %}"
+                   {% if p == page_obj.number %}aria-current="page"{% endif %}>{{ p }}</a>
+                {% else %}
+                <span class="px-1 text-brand-900/60" aria-hidden="true">…</span>
+                {% endif %}
+            {% endfor %}
+
+            {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}{{ filter_qs }}" class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-brand-700 hover:bg-brand-300" aria-label="Halaman berikutnya">›</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="{% static 'js/admin_dashboard.js' %}"></script>
+{% endblock %}

@@ -1,3 +1,4 @@
+from django.contrib.auth.views import LogoutView
 from django.urls import path
 
 from . import views
@@ -11,4 +12,15 @@ urlpatterns = [
     path("result/<uuid:run_id>/", views.result, name="result_detail"),
     path("about/", views.about, name="about"),
     path("feedback/", views.feedback, name="feedback"),
+
+    # Portal admin
+    path("portal/admin/", views.admin_login, name="admin_login"),
+    path("portal/admin/dashboard/", views.admin_dashboard, name="admin_dashboard"),
+    path("portal/admin/pertanyaan/", views.admin_questions, name="admin_questions"),
+    path("portal/admin/feedback/", views.admin_feedback, name="admin_feedback"),
+    path(
+        "portal/admin/logout/",
+        LogoutView.as_view(next_page="core:admin_login"),
+        name="admin_logout",
+    ),
 ]
