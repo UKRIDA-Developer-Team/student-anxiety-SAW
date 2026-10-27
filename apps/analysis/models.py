@@ -147,6 +147,68 @@ class RecommendationGroup(models.Model):
         return self.name
 
 
+class AssessmentResult(models.Model):
+    """
+    Store results for student anxiety assessment (Opsi B extended output).
+    """
+
+    class DecisionCategory(models.TextChoices):
+        TINDAK_LANJUT_SEGERA = "TINDAK_LANJUT_SEGERA", "Tindak Lanjut Segera"
+        ASESMEN_LANJUTAN = "ASESMEN_LANJUTAN", "Asesmen Lanjutan"
+        PENCEGAHAN_AKTIF = "PENCEGAHAN_AKTIF", "Pencegahan Aktif"
+        PANTAU_BERKALA = "PANTAU_BERKALA", "Pantau Berkala"
+        PANTAU_RUTIN = "PANTAU_RUTIN", "Pantau Rutin"
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="assessment_results", null=True, blank=True
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="assessment_results",
+        null=True,
+        blank=True,
+    )
+    run = models.ForeignKey(
+        "AnalysisRun", on_delete=models.SET_NULL, related_name="assessment_results", null=True, blank=True
+    )
+    parameter_version = models.ForeignKey(
+        "ParameterSPK", on_delete=models.SET_NULL, null=True, blank=True
+    )
+
+    # Inputs
+    inputs = models.JSONField(default=dict)
+    # Raw factors and symptoms
+    factors = models.JSONField(default=dict)
+    symptoms = models.JSONField(default=dict)
+
+    # SAW results
+    V = models.FloatField(null=True, blank=True)
+    factor_scores = models.JSONField(default=dict)  # r_i per factor
+    factor_contributions = models.JSONField(default=dict)  # w_i * r_i
+    dominant_factors = models.JSONField(default=list)
+
+    # Symptom results
+    S = models.FloatField(null=True, blank=True)
+    symptom_scores = models.JSONField(default=dict)
+
+    # Decision
+    decision_category = models.CharField(max_length=30, choices=DecisionCategory.choices, blank=True)
+    override = models.BooleanField(default=False)
+    override_reason = models.CharField(max_length=100, blank=True)
+    recommendations = models.JSONField(default=list)
+    warnings = models.JSONField(default=list)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Assessment {self.id} - {self.decision_category}"
+
+
 class AnalysisRun(models.Model):
     """
     One execution of the SAW pipeline for a Project. Stores a snapshot
@@ -202,3 +264,45 @@ class AnalysisRun(models.Model):
 
     def __str__(self):
         return f"Run #{self.pk} ({self.project.name}, {self.status})"
+
+
+class ParameterSPK(models.Model):
+    """
+    Versioned parameters for SAW (Opsi B): active version used for scoring.
+    Only one version should be active at a time.
+    """
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    version = models.CharField(max_length=50, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_active = models.BooleanField(default=False)
+    n_samples = models.IntegerField(default=0)
+    method = models.CharField(max_length=50, default="hybrid")
+    alpha = models.FloatField(default=0.5)
+    weights_data = models.JSONField(default=dict)
+    weights_expert = models.JSONField(default=dict)
+    weights_final = models.JSONField(default=dict)
+    thresholds = models.JSONField(default=dict)
+    validation_metrics = models.JSONField(default=dict)
+    warnings = models.JSONField(default=list)
+    config = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        status = "ACTIVE" if self.is_active else "inactive"
+        return f"ParameterSPK {self.version} ({status})"
+
+    def save(self, *args, **kwargs):
+        if self.is_active:
+            # Deactivate all other versions in a transaction
+            from django.db import transaction
+
+            with transaction.atomic():
+                ParameterSPK.objects.filter(is_active=True).exclude(pk=self.pk).update(
+                    is_active=False
+                )
+                super().save(*args, **kwargs)
+        else:
+            super().save(*args, **kwargs)

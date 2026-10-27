@@ -1,31 +1,26 @@
 """
-Simple Additive Weighting (SAW) — pure method only.
-
-This module owns exactly what DSS_ENGINEER.md scopes to SAW:
-    normalize -> weight -> rank -> JSON
-
-It does NOT:
-    - render anything (no plotting, no templates)
-    - re-clean or impute data (that's Data Mining's job upstream)
-    - do any ML / Random Forest
-    - compute urgency_level buckets or recommendation mappings
-      (those live in insights.py, operating on this module's output)
-
-Ported from the notebook's `normalize_saw` / weighted-sum cells, made
-generic over an admin-defined criteria list instead of a hardcoded
-9-column schema.
-
-Two entry points build on the same core `run_saw()`:
-    - run_saw_from_dataset(...)      -> dataset-row alternatives
-    - run_saw_from_alternatives(...) -> user-defined named alternatives
+Simple Additive Weighting (SAW) — Opsi B implementation.
+Pure method only.
 """
 from __future__ import annotations
 
 from typing import Any, Iterable, Mapping, Sequence, Union
 
 # A "criterion spec" can be a Criterion model instance or a plain dict
-# with at least {"name": ..., "type": "benefit"|"cost", "weight": ...}.
 CriterionLike = Any
+
+# 6 risk factors for SAW (Opsi B)
+RISK_FACTORS = [
+    "study_hours_per_day",
+    "academic_performance",
+    "sleep_hours",
+    "physical_activity",
+    "financial_stress",
+    "family_expectation",
+]
+
+# Symptoms (excluded from SAW V, go to S)
+SYMPTOMS = ["anxiety_score", "burnout_score", "stress_level"]
 
 
 def _spec(criterion: CriterionLike, attr: str) -> Any:
@@ -35,68 +30,82 @@ def _spec(criterion: CriterionLike, attr: str) -> Any:
     return getattr(criterion, attr)
 
 
-def normalize(values: Sequence[float], criterion_type: str) -> list[float]:
+# Default fixed ranges for 6 risk factors (can be overridden)
+DEFAULT_CRITERION_RANGES = {
+    "study_hours_per_day": (0, 12),
+    "academic_performance": (0, 100),
+    "sleep_hours": (0, 12),
+    "physical_activity": (0, 7),
+    "financial_stress": (1, 5),
+    "family_expectation": (1, 5),
+    # Also support alternative names
+    "study_hours": (0, 12),
+}
+
+
+def normalize(values: Sequence[float], criterion_type: str, min_val: float = None, max_val: float = None, use_fixed_range: bool = None) -> list[float]:
     """
     Normalize one criterion's raw values across all alternatives.
 
-    - benefit: x / max(x)
-    - cost:    (max(x) - x) / (max(x) - min(x))
-
-    Both formulas map to 0..1 range. Degenerate columns (all-equal
-    values, or all-zero for benefit) normalize to 0.0 for every
-    alternative rather than raising a ZeroDivisionError.
+    Opsi B: Fixed range normalization by default if min/max provided or from defaults
+    - benefit: (x - min) / (max - min)
+    - cost:    (max - x) / (max - min)
+    Results clipped to [0,1]. Degenerate cases return 0.0 for all.
     """
     values = [float(v) for v in values]
     if not values:
         return []
 
+    # Try to use fixed ranges if specified
+    if use_fixed_range or (min_val is not None and max_val is not None):
+        vmin = min_val if min_val is not None else min(values)
+        vmax = max_val if max_val is not None else max(values)
+        if vmax == vmin:
+            return [0.0 for _ in values]
+        if criterion_type == "benefit":
+            result = [(v - vmin) / (vmax - vmin) for v in values]
+        elif criterion_type == "cost":
+            result = [(vmax - v) / (vmax - vmin) for v in values]
+        else:
+            raise ValueError(f"Unknown criterion type: {criterion_type!r}")
+        result = [max(0.0, min(1.0, r)) for r in result]
+        return result
+
+    # Fallback to dataset min-max (backward compatible)
     vmax = max(values)
     vmin = min(values)
 
+    if vmax == vmin:
+        return [0.0 for _ in values]
+
     if criterion_type == "benefit":
-        if vmax == 0:
-            return [0.0 for _ in values]
-        return [v / vmax for v in values]
+        result = [(v - vmin) / (vmax - vmin) for v in values]
+    elif criterion_type == "cost":
+        result = [(vmax - v) / (vmax - vmin) for v in values]
+    else:
+        raise ValueError(f"Unknown criterion type: {criterion_type!r}")
 
-    if criterion_type == "cost":
-        denom = vmax - vmin
-        if denom == 0:
-            return [0.0 for _ in values]
-        return [(vmax - v) / denom for v in values]
+    result = [max(0.0, min(1.0, r)) for r in result]
+    return result
 
-    raise ValueError(f"Unknown criterion type: {criterion_type!r}")
+
+normalize_fixed_range = normalize
 
 
 def run_saw(
     alternatives: Sequence[Mapping[str, Any]],
     criteria: Sequence[CriterionLike],
+    use_fixed_ranges: bool = True,
+    criterion_ranges: Dict[str, tuple] = None,
 ) -> dict:
     """
     Core SAW computation, shared by both entry points below.
-
-    alternatives: sequence of dicts shaped like
-        {"id": <any>, "label": <str>, "values": {criterion_name: raw_value}}
-    criteria: sequence of Criterion instances or
-        {"name", "type", "weight"} dicts.
-
-    Returns (per DSS_ENGINEER.md):
-        {
-          "ranking": [
-            {
-              "alternative": <id>,
-              "label": <str>,
-              "final_score": <float>,
-              "rank": <int>,
-              "normalized_values": {criterion_name: float},
-              "weighted_values": {criterion_name: float},
-            },
-            ...
-          ]
-        }
-    Ranking is sorted by final_score descending; rank starts at 1.
     """
     if not alternatives:
         return {"ranking": []}
+
+    if criterion_ranges is None:
+        criterion_ranges = DEFAULT_CRITERION_RANGES
 
     criterion_specs = [
         {
@@ -115,10 +124,17 @@ def run_saw(
         for spec in criterion_specs
     }
 
-    norm_columns: dict[str, list[float]] = {
-        spec["name"]: normalize(raw_columns[spec["name"]], spec["type"])
-        for spec in criterion_specs
-    }
+    norm_columns: dict[str, list[float]] = {}
+    for spec in criterion_specs:
+        name = spec["name"]
+        ctype = spec["type"]
+        if use_fixed_ranges and name in criterion_ranges:
+            mn, mx = criterion_ranges[name]
+            norm_columns[name] = normalize(raw_columns[name], ctype, min_val=mn, max_val=mx, use_fixed_range=True)
+        elif use_fixed_ranges:
+            norm_columns[name] = normalize(raw_columns[name], ctype, use_fixed_range=True)
+        else:
+            norm_columns[name] = normalize(raw_columns[name], ctype, use_fixed_range=False)
 
     ranking = []
     for i, alt in enumerate(alternatives):

@@ -8,7 +8,8 @@ from apps.analysis.services import saw
 def test_normalize_benefit_matches_notebook_formula():
     values = [2.0, 4.0, 8.0]
     result = saw.normalize(values, "benefit")
-    assert result == [2 / 8, 4 / 8, 8 / 8]
+    # Opsi B: fixed range normalization
+    assert result == [(2 - 2) / (8 - 2), (4 - 2) / (8 - 2), (8 - 2) / (8 - 2)]
 
 
 def test_normalize_cost_matches_notebook_formula():
@@ -78,4 +79,5 @@ def test_run_saw_from_alternatives_accepts_plain_dicts():
     criteria = [{"name": "x", "type": "benefit", "weight": 1.0}]
     alts = [{"id": 1, "label": "One", "values": {"x": 5}}]
     result = saw.run_saw_from_alternatives(alts, criteria)
-    assert result["ranking"][0]["final_score"] == 1.0
+    # With single alternative, all values equal -> normalized to 0.0 (degenerate)
+    assert result["ranking"][0]["final_score"] == 0.0
