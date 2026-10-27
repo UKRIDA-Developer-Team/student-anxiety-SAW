@@ -1,0 +1,87 @@
+{% load static tailwind_tags %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Portal Admin - Turu Dulu{% endblock %}</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    {% tailwind_css %}
+    <style>
+        :root {
+            --c-50: 247 251 227; --c-100: 236 243 191; --c-300: 197 227 92; --c-500: 148 181 98;
+            --c-700: 61 92 46;   --c-800: 61 92 46;    --c-900: 42 65 32;
+            --surface: 255 255 255; --shadow: 42 65 32;
+            color-scheme: light;
+        }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="bg-brand-50 font-sans text-brand-900 antialiased">
+<div class="flex min-h-screen">
+
+    <aside class="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-brand-500 px-5 py-6 text-white md:flex lg:w-64">
+        <div class="px-2">
+            <p class="text-2xl font-extrabold tracking-tight">TURU DULU</p>
+            <p class="mt-1 text-xs font-bold uppercase tracking-wide text-white/85">SPK Kualitas Tidur</p>
+        </div>
+        <div class="my-6 border-t border-white/30"></div>
+
+                {% with current=request.resolver_match.url_name %}
+        <nav aria-label="Admin" class="space-y-1 text-sm font-semibold">
+            <a href="{% url 'core:admin_dashboard' %}"
+               class="flex items-center gap-3 rounded-xl px-4 py-3 transition {% if current == 'admin_dashboard' %}bg-brand-300 text-brand-900 shadow-soft{% else %}text-white hover:bg-white/15{% endif %}"
+               {% if current == 'admin_dashboard' %}aria-current="page"{% endif %}>
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                Dashboard
+            </a>
+            <a href="{% url 'core:admin_questions' %}"
+               class="flex items-center gap-3 rounded-xl px-4 py-3 transition {% if current == 'admin_questions' %}bg-brand-300 text-brand-900 shadow-soft{% else %}text-white hover:bg-white/15{% endif %}"
+               {% if current == 'admin_questions' %}aria-current="page"{% endif %}>
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5M12 17h.01"/></svg>
+                Manajemen Pertanyaan
+            </a>
+            <a href="{% url 'core:admin_feedback' %}"
+               class="flex items-center gap-3 rounded-xl px-4 py-3 transition {% if current == 'admin_feedback' %}bg-brand-300 text-brand-900 shadow-soft{% else %}text-white hover:bg-white/15{% endif %}"
+               {% if current == 'admin_feedback' %}aria-current="page"{% endif %}>
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                Feedback User
+            </a>
+        </nav>
+        {% endwith %}
+
+        <form method="post" action="{% url 'core:admin_logout' %}" class="mt-auto pt-6">
+            {% csrf_token %}
+            <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/15">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+                Keluar Akun
+            </button>
+        </form>
+    </aside>
+
+    <div class="flex min-w-0 flex-1 flex-col">
+        <header class="sticky top-0 z-30 flex flex-wrap items-center gap-4 border-b border-brand-100 bg-brand-50/90 px-6 py-4 backdrop-blur">
+            <div class="ml-auto flex items-center gap-3">
+                <span class="hidden rounded-full bg-brand-100 px-4 py-2 text-xs font-semibold text-brand-700 sm:inline-flex">{{ today_label }}</span>
+                <button type="button" aria-label="Notifikasi" class="relative rounded-full p-2 text-brand-700 hover:bg-brand-100">
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+                    <span class="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500"></span>
+                </button>
+                <span class="flex h-10 w-10 items-center justify-center rounded-full bg-brand-700 text-sm font-bold text-white"
+                      title="{{ request.user.get_username }}">{{ request.user.get_username|slice:":1"|upper }}</span>
+            </div>
+        </header>
+
+        <main id="main" class="flex-1 px-6 py-8">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+{% block extra_scripts %}{% endblock %}
+<script src="{% static 'js/portal_keep_scroll.js' %}"></script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+{% extends "portal_base.html" %}
+{% load static %}
+{% block title %}Manajemen Pertanyaan - Turu Dulu{% endblock %}
+
+{% block content %}
+{# Header #}
+<section class="relative overflow-hidden rounded-3xl border border-brand-100 bg-surface p-8 shadow-soft">
+    <div class="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-brand-100 blur-3xl" aria-hidden="true"></div>
+    <div class="relative max-w-2xl">
+        <h1 class="text-4xl font-extrabold leading-tight text-brand-700 md:text-5xl">Manajemen Pertanyaan Kuesioner</h1>
+        <p class="mt-4 text-sm leading-relaxed text-brand-900/80 md:text-base">
+            Kelola butir instrumen evaluasi tidur SPK Pittsburgh Sleep Quality Index (PSQI).
+            Setiap section terdiri dari 1 pertanyaan inti dengan 4 opsi jawaban terstandar untuk komputasi ritme sirkadian.
+        </p>
+    </div>
+</section>
+
+{# Daftar pertanyaan #}
+<section class="mt-6 rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+            <span class="h-2.5 w-2.5 rounded-full bg-brand-700" aria-hidden="true"></span>
+            <h2 class="text-lg font-bold text-brand-700">Daftar Pertanyaan Terdaftar</h2>
+        </div>
+        <div class="flex flex-wrap items-center gap-4">
+            <p class="text-xs font-semibold text-brand-700">Klik baris untuk edit cepat</p>
+            <button type="button" data-action="create"
+                    class="inline-flex items-center gap-2 rounded-full bg-brand-300 px-5 py-2.5 text-sm font-bold text-brand-900 shadow-soft transition hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+                Tambah Pertanyaan
+            </button>
+        </div>
+    </div>
+
+    <div class="mt-5 overflow-x-auto">
+        <table class="w-full min-w-[1000px] text-left text-sm">
+            <thead class="bg-brand-100 text-xs font-bold uppercase tracking-wide text-brand-700">
+                <tr>
+                    <th scope="col" class="rounded-l-xl px-4 py-4 text-center">No.</th>
+                    <th scope="col" class="px-4 py-4">Section &amp; Judul</th>
+                    <th scope="col" class="px-4 py-4">Teks Pertanyaan Utama</th>
+                    <th scope="col" class="px-4 py-4">Pilihan Jawaban (Bobot 0–3)</th>
+                    <th scope="col" class="px-4 py-4 text-center">Status</th>
+                    <th scope="col" class="px-4 py-4">Terakhir Diperbarui</th>
+                    <th scope="col" class="rounded-r-xl px-4 py-4 text-center">Aksi</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-brand-100">
+                {% for q in page_obj %}
+                <tr data-question-id="{{ q.id }}" class="cursor-pointer transition hover:bg-brand-50/70">
+                    <td class="px-4 py-5 text-center">
+                        <span class="inline-flex h-9 w-9 items-center justify-center rounded-full bg-brand-300 text-xs font-extrabold text-brand-900">{{ q.no|stringformat:"02d" }}</span>
+                    </td>
+
+                    <td class="px-4 py-5">
+                        <p class="font-bold text-brand-700">{{ q.section }}</p>
+                        <p class="text-xs font-bold text-brand-700/80">{{ q.judul }}</p>
+                    </td>
+
+                    <td class="max-w-xs px-4 py-5">
+                        <p class="line-clamp-2 font-medium">{{ q.teks }}</p>
+                        <p class="mt-1 line-clamp-3 text-xs italic text-brand-700">{{ q.catatan }}</p>
+                    </td>
+
+                    <td class="px-4 py-5">
+                        <div class="flex flex-col items-start gap-1.5">
+                            {% for o in q.opsi %}
+                            <span class="rounded-full bg-brand-100 px-3 py-1 text-xs text-brand-900">{{ o.teks }}</span>
+                            {% endfor %}
+                        </div>
+                    </td>
+
+                    <td class="px-4 py-5 text-center">
+                        <button type="button" role="switch"
+                                aria-checked="{% if q.aktif %}true{% else %}false{% endif %}"
+                                aria-label="Ubah status pertanyaan {{ q.no }}"
+                                data-action="toggle-status" data-question-id="{{ q.id }}"
+                                class="relative inline-flex h-6 w-11 items-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 {% if q.aktif %}bg-brand-700{% else %}bg-brand-100 ring-1 ring-brand-300{% endif %}">
+                            <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition {% if q.aktif %}translate-x-5{% else %}translate-x-0.5{% endif %}"></span>
+                        </button>
+                        <p class="mt-1 text-xs font-bold {% if q.aktif %}text-brand-700{% else %}text-brand-900/50{% endif %}">{% if q.aktif %}Aktif{% else %}Nonaktif{% endif %}</p>
+                    </td>
+
+                    <td class="px-4 py-5">
+                        <p>{{ q.tanggal }}</p>
+                        <p class="text-xs text-brand-900/60">{{ q.jam }}</p>
+                    </td>
+
+                    <td class="px-4 py-5">
+                        <div class="flex items-center justify-center gap-4">
+                            <button type="button" data-action="edit" data-question-id="{{ q.id }}"
+                                    aria-label="Edit pertanyaan {{ q.no }}"
+                                    class="rounded-md text-brand-700 transition hover:text-brand-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">
+                                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                            </button>
+                            <button type="button" data-action="delete" data-question-id="{{ q.id }}"
+                                    aria-label="Hapus pertanyaan {{ q.no }}"
+                                    class="rounded-md text-red-600 transition hover:text-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600">
+                                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="px-4 py-10 text-center text-brand-900/70">Belum ada pertanyaan. Tambahkan pertanyaan pertama Anda.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {# Footer tabel #}
+    <div class="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-brand-100 pt-5">
+        <p class="text-sm font-semibold text-brand-900/80">
+            {% if page_obj.paginator.count %}
+            Menampilkan {{ page_obj.start_index }}–{{ page_obj.end_index }} dari {{ total_aktif }} pertanyaan aktif
+            (Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }})
+            {% else %}
+            Tidak ada pertanyaan.
+            {% endif %}
+        </p>
+
+        {% if page_obj.paginator.num_pages > 1 %}
+        <nav aria-label="Halaman" class="flex items-center gap-2">
+            {% if page_obj.has_previous %}
+            <a href="?page={{ page_obj.previous_page_number }}" class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-brand-700 hover:bg-brand-300" aria-label="Halaman sebelumnya">‹</a>
+            {% endif %}
+
+            {% for p in page_window %}
+                {% if p %}
+                <a href="?page={{ p }}"
+                   class="flex h-9 min-w-9 items-center justify-center rounded-full px-3 text-sm transition {% if p == page_obj.number %}bg-brand-300 font-bold text-brand-900{% else %}bg-white text-brand-700 hover:bg-brand-100{% endif %}"
+                   {% if p == page_obj.number %}aria-current="page"{% endif %}>{{ p }}</a>
+                {% else %}
+                <span class="px-1 text-brand-900/60" aria-hidden="true">…</span>
+                {% endif %}
+            {% endfor %}
+
+            {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}" class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-brand-700 hover:bg-brand-300" aria-label="Halaman berikutnya">›</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+    </div>
+</section>
+
+{# Data pertanyaan untuk modal edit (dibaca oleh admin_questions.js) #}
+{{ questions|json_script:"questions-data" }}
+
+{% include "core/partials/question_modal.html" %}
+{% include "core/partials/question_delete_modal.html" %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'js/admin_questions.js' %}"></script>
+{% endblock %}

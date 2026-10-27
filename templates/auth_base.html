@@ -1,0 +1,34 @@
+{% load static tailwind_tags %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Turu Dulu{% endblock %}</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    {% tailwind_css %}
+    <style>
+        /* Sama dengan token di templates/base.html, agar bg-brand-* konsisten */
+        :root {
+            --c-50: 247 251 227; --c-100: 236 243 191; --c-300: 197 227 92; --c-500: 148 181 98;
+            --c-700: 61 92 46;   --c-800: 61 92 46;    --c-900: 42 65 32;
+            --surface: 255 255 255; --shadow: 42 65 32;
+            color-scheme: light;
+        }
+        input[type="text"], input[type="email"], input[type="password"] {
+            background-color: transparent;
+        }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="min-h-screen bg-brand-50 font-sans text-brand-900 antialiased">
+    <main id="main" class="flex min-h-screen items-center justify-center px-4 py-10">
+        {% block content %}{% endblock %}
+    </main>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>
