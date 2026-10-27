@@ -26,3 +26,6 @@ env/
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Agent instructions
+AGENTS.md
