@@ -54,13 +54,20 @@
         </nav>
         {% endwith %}
 
-        <form method="post" action="{% url 'core:admin_logout' %}" class="mt-auto pt-6">
-            {% csrf_token %}
-            <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/15">
-                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
-                Keluar Akun
-            </button>
-        </form>
+        <div class="mt-auto space-y-1 pt-6">
+            <a href="{% url 'core:home' %}" target="_blank" rel="noopener"
+               class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/15">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                Lihat Situs Publik
+            </a>
+            <form method="post" action="{% url 'core:admin_logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/15">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+                    Keluar Akun
+                </button>
+            </form>
+        </div>
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">

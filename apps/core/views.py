@@ -26,20 +26,71 @@ def home(request):
 
 
 def assessment(request):
-    """Form asesmen. Struktur diambil dari content.SECTIONS; tidak ada perhitungan skor."""
-    return render(request, "core/assessment.html", {
-        "sections": SECTIONS,
-        "total_questions": sum(len(s["questions"]) for s in SECTIONS),
-        "submit_url": getattr(settings, "ASSESSMENT_SUBMIT_URL", ""),
-    })
+    """Form asesmen. Dinamis dari DB jika tersedia, fallback ke content.SECTIONS."""
+    from apps.core.models import QuestionSection
+
+    sections_qs = (
+        QuestionSection.objects.filter(is_active=True)
+        .prefetch_related("questions__options")
+        .order_by("order", "id")
+    )
+    if sections_qs.exists():
+        sections = []
+        total_questions = 0
+        for sec in sections_qs:
+            questions = []
+            for q in sec.questions.filter(is_active=True).order_by("order", "id"):
+                options = [
+                    {"value": opt.value, "label": opt.label}
+                    for opt in q.options.filter(is_active=True).order_by("order", "id")
+                ]
+                questions.append(
+                    {
+                        "code": q.code,
+                        "text": q.text,
+                        "hint": q.hint,
+                    }
+                )
+            if not questions:
+                continue
+            sections.append(
+                {
+                    "code": sec.code,
+                    "title": sec.title,
+                    "description": sec.description,
+                    "options": options or [
+                        {"value": 1, "label": "Opsi A"},
+                        {"value": 2, "label": "Opsi B"},
+                        {"value": 3, "label": "Opsi C"},
+                        {"value": 4, "label": "Opsi D"},
+                    ],
+                    "questions": questions,
+                }
+            )
+            total_questions += len(questions)
+    else:
+        sections = SECTIONS
+        total_questions = sum(len(s["questions"]) for s in SECTIONS)
+
+    return render(
+        request,
+        "core/assessment.html",
+        {
+            "sections": sections,
+            "total_questions": total_questions,
+            "submit_url": getattr(
+                settings, "ASSESSMENT_SUBMIT_URL", "/api/v1/analysis/assess/"
+            ),
+        },
+    )
 
 
 def result(request, run_id=None):
-    """Halaman hasil. Data diambil lewat AJAX dari /api/v1/analysis/runs/{id}/results/."""
+    """Halaman hasil. Data diambil lewat AJAX."""
     ctx = {"run_id": run_id}
     if run_id:
         ctx["run_url"] = f"/api/v1/analysis/runs/{run_id}/"
-        ctx["results_url"] = f"/api/v1/analysis/runs/{run_id}/results/"
+        ctx["results_url"] = f"/api/v1/analysis/results/public/{run_id}/"
     return render(request, "core/result.html", ctx)
 
 
@@ -145,20 +196,59 @@ def admin_dashboard(request):
 
 @user_passes_test(_is_admin, login_url="core:admin_login")
 def admin_questions(request):
-    """Manajemen pertanyaan. Data untuk modal dikirim lewat json_script; penyimpanan menyusul."""
-    questions = qd.get_questions()
+    """Manajemen pertanyaan. Dinamis dari DB jika tersedia."""
+    from apps.core.models import Question
+
+    questions_qs = (
+        Question.objects.select_related("section")
+        .prefetch_related("options")
+        .order_by("section__order", "order", "id")
+    )
+    if questions_qs.exists():
+        questions = []
+        for q in questions_qs:
+            options = [
+                {"kode": opt.code, "label": opt.label, "bobot": opt.value, "teks": f"{opt.code}: {opt.label} ({opt.value})"}
+                for opt in q.options.all().order_by("order", "id")
+            ]
+            questions.append(
+                {
+                    "id": q.code,
+                    "no": q.order or 0,
+                    "section": q.section.title if q.section else "",
+                    "judul": q.section.title if q.section else "",
+                    "teks": q.text,
+                    "catatan": q.hint,
+                    "opsi": options,
+                    "aktif": q.is_active,
+                    "tanggal": q.updated_at.strftime("%d %b %Y") if q.updated_at else "",
+                    "jam": q.updated_at.strftime("%H:%M WIB") if q.updated_at else "",
+                    "tipe": q.question_type,
+                }
+            )
+        total_aktif = sum(1 for qq in questions if qq["aktif"])
+        section_options = qd.get_section_options(questions) if questions else []
+    else:
+        questions = qd.get_questions()
+        total_aktif = qd.count_active(questions)
+        section_options = qd.get_section_options(questions)
+
     page_obj = Paginator(questions, qd.PAGE_SIZE).get_page(request.GET.get("page"))
 
-    return render(request, "core/admin_questions.html", {
-        "today_label": dd.format_tanggal_id(timezone.localdate()),
-        "page_obj": page_obj,
-        "page_window": dd.page_window(page_obj.number, page_obj.paginator.num_pages),
-        "total": len(questions),
-        "total_aktif": qd.count_active(questions),
-        "questions": questions,
-        "section_options": qd.get_section_options(questions),
-        "question_submit_url": getattr(settings, "QUESTION_SUBMIT_URL", ""),
-    })
+    return render(
+        request,
+        "core/admin_questions.html",
+        {
+            "today_label": dd.format_tanggal_id(timezone.localdate()),
+            "page_obj": page_obj,
+            "page_window": dd.page_window(page_obj.number, page_obj.paginator.num_pages),
+            "total": len(questions),
+            "total_aktif": total_aktif,
+            "questions": questions,
+            "section_options": section_options,
+            "question_submit_url": getattr(settings, "QUESTION_SUBMIT_URL", ""),
+        },
+    )
 
 
 @user_passes_test(_is_admin, login_url="core:admin_login")

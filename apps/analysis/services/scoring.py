@@ -82,6 +82,20 @@ def assess_student(
     """
     if symptoms is None:
         symptoms = {}
+    # Also look for symptoms in factors/top level for flexibility
+    merged = {}
+    if isinstance(factors, dict):
+        merged.update(factors)
+    if isinstance(symptoms, dict):
+        merged.update(symptoms)
+    factors_clean = {k: merged[k] for k in saw.RISK_FACTORS if k in merged}
+    symptoms_clean = {
+        "anxiety_score": merged.get("anxiety_score", 0),
+        "burnout_score": merged.get("burnout_score", 0),
+        "stress_level": merged.get("stress_level", 0),
+    }
+    self_harm_flag = bool(merged.get("self_harm_flag") or merged.get("selfharm") or self_harm_flag)
+    
     params = parameters.get_active_parameters()
     if weights is None:
         weights = params["weights_final"]
@@ -97,13 +111,13 @@ def assess_student(
     warnings = list(params.get("warnings", []))
     
     # Compute SAW for risk factors
-    saw_result = compute_saw_score(factors, weights, thresholds, use_fixed_ranges=use_fixed_ranges, criterion_ranges=criterion_ranges)
+    saw_result = compute_saw_score(factors_clean, weights, thresholds, use_fixed_ranges=use_fixed_ranges, criterion_ranges=criterion_ranges)
     
     # Compute symptom status
     symptom_result = decision.compute_symptom_status(
-        anxiety_score=symptoms.get("anxiety_score", 0),
-        burnout_score=symptoms.get("burnout_score", 0),
-        stress_level=symptoms.get("stress_level", 0),
+        anxiety_score=symptoms_clean.get("anxiety_score", 0),
+        burnout_score=symptoms_clean.get("burnout_score", 0),
+        stress_level=symptoms_clean.get("stress_level", 0),
         scales=scales,
     )
     
@@ -114,7 +128,7 @@ def assess_student(
         V=saw_result["V"],
         S=S,
         self_harm_flag=self_harm_flag,
-        anxiety_score=symptoms.get("anxiety_score", 0),
+        anxiety_score=symptoms_clean.get("anxiety_score", 0),
         thresholds=thresholds,
     )
     
@@ -125,6 +139,13 @@ def assess_student(
         override_reason=decision_result["override_reason"],
     )
     
+    category = decision_result["category"]
+    override = decision_result["override"]
+    override_reason = decision_result["override_reason"]
+    decision_label = category
+    if override and override_reason:
+        decision_label = "TINDAK_LANJUT_SEGERA"
+
     return {
         "V": saw_result["V"],
         "S": S,
@@ -132,9 +153,10 @@ def assess_student(
         "factor_contributions": saw_result["factor_contributions"],
         "dominant_factors": saw_result["dominant_factors"],
         "symptom_scores": symptom_result["symptom_scores"],
-        "category": decision_result["category"],
-        "override": decision_result["override"],
-        "override_reason": decision_result["override_reason"],
+        "category": category,
+        "decision": decision_label,
+        "override": override,
+        "override_reason": override_reason,
         "v_level": decision_result["v_level"],
         "s_level": decision_result["s_level"],
         "recommendations": recs,
