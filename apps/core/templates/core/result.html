@@ -4,7 +4,6 @@
 {% block content %}
 <div class="mx-auto max-w-5xl space-y-6 px-4 py-10"
      id="result-root"
-     data-run-url="{{ run_url|default:'' }}"
      data-results-url="{{ results_url|default:'' }}">
 
     <header class="flex flex-wrap items-end justify-between gap-4">
@@ -13,7 +12,7 @@
             <p id="result-meta" class="mt-1 text-sm text-brand-900/60"></p>
         </div>
         <div class="rounded-2xl border border-brand-100 bg-brand-100/60 px-5 py-3">
-            <p class="text-xs font-bold uppercase text-brand-700">Status analisis</p>
+            <p class="text-xs font-bold uppercase text-brand-700">Kategori hasil</p>
             <p id="run-status" class="text-lg font-bold">-</p>
         </div>
     </header>

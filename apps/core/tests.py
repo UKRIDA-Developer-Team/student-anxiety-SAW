@@ -1,4 +1,9 @@
+import json
+import uuid
+from unittest import mock
+
 from django.contrib.auth import get_user_model
+from django.db import DatabaseError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -195,3 +200,109 @@ class AdminFeedbackTests(TestCase):
         res = self.client.get(self.url, {"page": 2, "kategori": "saran"})
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.context["page_obj"].number, 2)
+
+
+@override_settings(STORAGES=TEST_STORAGES)
+class AssessmentRouteTests(TestCase):
+    """Rute asesmen tidak boleh bergantung pada skema DB yang belum dimigrasi."""
+
+    def test_halaman_asesmen_memakai_fallback_tanpa_data_db(self):
+        res = self.client.get(reverse("core:assessment"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Kuesioner Asesmen Kecemasan")
+        self.assertEqual(res.context["submit_url"], "/api/v1/analysis/assess/")
+
+    def test_halaman_asesmen_tetap_tampil_saat_tabel_belum_ada(self):
+        from apps.core.models import QuestionSection
+
+        with mock.patch.object(
+            QuestionSection.objects,
+            "filter",
+            side_effect=DatabaseError("relation does not exist"),
+        ):
+            res = self.client.get(reverse("core:assessment"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Kuesioner Asesmen Kecemasan")
+
+    def test_halaman_asesmen_memakai_pertanyaan_dari_db(self):
+        from apps.core.models import Question, QuestionOption, QuestionSection
+
+        section = QuestionSection.objects.create(code="sec-db", title="Bagian DB")
+        question = Question.objects.create(
+            section=section, code="q01", text="Pertanyaan dari DB?", factor_key="sleep_hours",
+        )
+        QuestionOption.objects.create(question=question, code="A", label="Opsi dari DB", value=1)
+
+        res = self.client.get(reverse("core:assessment"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Pertanyaan dari DB?")
+        self.assertContains(res, "Opsi dari DB")
+
+    def test_halaman_hasil_memakai_endpoint_hasil_publik(self):
+        run_id = uuid.uuid4()
+        res = self.client.get(reverse("core:result_detail", args=[run_id]))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(
+            res.context["results_url"],
+            f"/api/v1/analysis/results/public/{run_id}/",
+        )
+        self.assertNotIn("run_url", res.context)
+
+
+@override_settings(STORAGES=TEST_STORAGES)
+class AssessmentApiTests(TestCase):
+    url = reverse("analysis-api:assess")
+
+    def _post(self, answers):
+        return self.client.post(
+            self.url,
+            data=json.dumps({"answers": answers}),
+            content_type="application/json",
+        )
+
+    def test_menolak_asesmen_tanpa_bank_pertanyaan(self):
+        res = self._post({"q01": 3})
+        self.assertEqual(res.status_code, 503)
+
+    def test_menolak_jawaban_tidak_dikenal(self):
+        from apps.core.models import Question, QuestionSection
+
+        section = QuestionSection.objects.create(code="sec-api", title="Bagian API")
+        Question.objects.create(
+            section=section, code="q01", text="Jam tidur?", factor_key="sleep_hours",
+        )
+
+        res = self._post({"kode-lain": 3})
+        self.assertEqual(res.status_code, 400)
+
+    def test_asesmen_lengkap_tersimpan_di_sesi(self):
+        from apps.core.models import Question, QuestionSection
+
+        section = QuestionSection.objects.create(code="sec-api", title="Bagian API")
+        Question.objects.create(
+            section=section, code="q01", text="Jam tidur?", factor_key="sleep_hours",
+        )
+        Question.objects.create(
+            section=section, code="q02", text="Skor cemas?", factor_key="anxiety",
+            question_type=Question.QuestionType.SYMPTOM,
+        )
+
+        res = self._post({"q01": 8, "q02": 5})
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertIn("run_id", body)
+        self.assertGreater(body["V"], 0)
+        self.assertGreater(body["symptom_scores"]["anxiety"], 0)
+
+        result = self.client.get(
+            reverse("analysis-api:public-result", args=[body["run_id"]])
+        )
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()["run_id"], body["run_id"])
+        self.assertIn("category_label", result.json())
+
+    def test_hasil_publik_tidak_ada_mengembalikan_404(self):
+        res = self.client.get(
+            reverse("analysis-api:public-result", args=[uuid.uuid4()])
+        )
+        self.assertEqual(res.status_code, 404)

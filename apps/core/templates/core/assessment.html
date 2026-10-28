@@ -44,7 +44,7 @@
                 {% if q.hint %}<p class="px-1 text-xs text-brand-900/60">{{ q.hint }}</p>{% endif %}
 
                 <div class="mt-4 grid gap-3 sm:grid-cols-2">
-                    {% for opt in section.options %}
+                    {% for opt in q.options|default:section.options %}
                     <label class="cursor-pointer">
                         <input type="radio" name="{{ q.code }}" value="{{ opt.value }}" class="peer sr-only">
                         <span class="flex items-center gap-3 rounded-lg border border-brand-100 bg-brand-50/60 px-4 py-3 text-sm transition hover:border-brand-500

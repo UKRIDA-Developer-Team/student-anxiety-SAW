@@ -16,6 +16,11 @@
   }
   function clearMessage() { $msg.attr("class", "hidden").text(""); }
 
+  function getCookie(name) {
+    var match = document.cookie.match(new RegExp("(^|;\\s*)" + name + "=([^;]*)"));
+    return match ? decodeURIComponent(match[2]) : "";
+  }
+
   function updateProgress() {
     var answered = $cards.filter(function () {
       return $(this).find("input:checked").length > 0;
@@ -70,6 +75,7 @@
       method: "POST",
       contentType: "application/json",
       dataType: "json",
+      headers: { "X-CSRFToken": getCookie("csrftoken") },
       data: JSON.stringify({ answers: answers }),
     })
       .done(function (res) {

@@ -26,6 +26,15 @@ RECOMMENDATION_RULES = {
 
 SAFETY_MESSAGE = "Segera hubungi guru BK atau tenaga kependidikan yang bertugas. Jika ada pikiran untuk menyakiti diri sendiri atau orang lain, segera cari bantuan darurat."
 
+# Label singkat kategori, dipakai untuk menampilkan hasil (bukan logika keputusan).
+CATEGORY_LABELS = {
+    "TINDAK_LANJUT_SEGERA": "Tindak lanjut segera",
+    "ASESMEN_LANJUTAN": "Asesmen lanjutan",
+    "PENCEGAHAN_AKTIF": "Pencegahan aktif",
+    "PANTAU_BERKALA": "Pantau berkala",
+    "PANTAU_RUTIN": "Pantau rutin",
+}
+
 
 def build_recommendations(
     category: str,

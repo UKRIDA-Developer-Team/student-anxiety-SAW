@@ -1,5 +1,10 @@
-from rest_framework import status
+import logging
+import uuid
+
+from django.db import DatabaseError
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -7,8 +12,11 @@ from rest_framework.views import APIView
 
 from .models import AnalysisRun, Project
 from .serializers import AnalysisRunCreateSerializer, AnalysisRunSerializer
-from .services.runner import execute_run
 from .services import scoring
+from .services.recommendations import CATEGORY_LABELS
+from .services.runner import execute_run
+
+logger = logging.getLogger(__name__)
 
 
 class AnalysisRunCreateView(APIView):
@@ -69,59 +77,111 @@ class AnalysisRunResultsView(RetrieveAPIView):
         )
 
 
+class AssessmentInputError(Exception):
+    """Jawaban asesmen tidak dapat dipetakan ke faktor/gejala."""
+
+    def __init__(self, detail, status_code=status.HTTP_400_BAD_REQUEST):
+        super().__init__(detail)
+        self.detail = detail
+        self.status_code = status_code
+
+
+def map_answers(answers):
+    """Petakan jawaban kuesioner (kode pertanyaan -> nilai) ke factors/symptoms."""
+    from apps.core.models import Question
+
+    try:
+        questions = {
+            question.code: question
+            for question in Question.objects.filter(is_active=True)
+        }
+    except DatabaseError as exc:
+        logger.exception("Bank pertanyaan asesmen tidak dapat dibaca")
+        raise AssessmentInputError(
+            "Bank pertanyaan asesmen belum tersedia. Jalankan migrasi apps.core.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        ) from exc
+
+    if not questions:
+        raise AssessmentInputError(
+            "Bank pertanyaan asesmen belum diisi.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    factors = {}
+    symptoms = {}
+    for code, value in answers.items():
+        question = questions.get(str(code))
+        if question is None:
+            continue
+        try:
+            number = float(value)
+        except (TypeError, ValueError) as exc:
+            raise AssessmentInputError(
+                f"Nilai jawaban tidak valid untuk pertanyaan {code}."
+            ) from exc
+
+        key = (question.factor_key or question.code).lower()
+        if question.question_type == question.QuestionType.SYMPTOM:
+            if "anxiety" in key:
+                symptoms["anxiety_score"] = number
+            elif "burnout" in key:
+                symptoms["burnout_score"] = number
+            elif "stress" in key:
+                symptoms["stress_level"] = number
+            else:
+                symptoms[key] = number
+        else:
+            factors[key] = number
+
+    if not factors:
+        raise AssessmentInputError(
+            "Tidak ada jawaban faktor yang dikenali. Muat ulang halaman asesmen."
+        )
+
+    return {"factors": factors, "symptoms": symptoms}
+
+
 class AssessmentResultView(APIView):
     """POST /api/v1/analysis/assess/ - assess student using Opsi B model."""
     permission_classes = [AllowAny]
 
     def post(self, request, *args, **kwargs):
-        data = request.data or {}
-        try:
-            answers = data.get("answers") if isinstance(data, dict) else None
-            if isinstance(answers, dict) and answers:
-                from apps.core.models import Question
+        data = request.data if isinstance(request.data, dict) else {}
+        answers = data.get("answers")
 
-                factors = {}
-                symptoms = {}
-                for code, value in answers.items():
-                    try:
-                        q = Question.objects.filter(code=str(code), is_active=True).first()
-                        if not q:
-                            continue
-                        val = float(value)
-                        if q.question_type == "symptom":
-                            key = (q.factor_key or q.code).lower()
-                            if "anxiety" in key:
-                                symptoms["anxiety_score"] = val
-                            elif "burnout" in key:
-                                symptoms["burnout_score"] = val
-                            elif "stress" in key:
-                                symptoms["stress_level"] = val
-                            else:
-                                symptoms[key] = val
-                        else:
-                            key = q.factor_key or code
-                            factors[key] = val
-                    except Exception:
-                        continue
-                mapped = {"factors": factors, "symptoms": symptoms}
-                result = scoring.assess_student(**mapped)
+        try:
+            if isinstance(answers, dict) and answers:
+                result = scoring.assess_student(**map_answers(answers))
             else:
                 result = scoring.assess_student(data)
+        except AssessmentInputError as exc:
+            return Response({"detail": exc.detail}, status=exc.status_code)
+        except (TypeError, ValueError) as exc:
+            return Response(
+                {"detail": f"Data asesmen tidak valid: {exc}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except Exception:
+            logger.exception("Gagal menghitung hasil asesmen")
+            return Response(
+                {"detail": "Gagal menghitung hasil asesmen."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
-            import uuid
+        payload = dict(result)
+        payload["generated_at"] = timezone.now().isoformat()
+        run_id = uuid.uuid4()
+        try:
+            request.session[f"assessment_result_{run_id}"] = payload
+            request.session.modified = True
+        except Exception:
+            # Hasil tetap dikembalikan; hanya tautan /result/<id>/ yang tidak bisa dibuka.
+            logger.exception("Gagal menyimpan hasil asesmen ke sesi")
 
-            run_id = uuid.uuid4()
-            try:
-                request.session[f"assessment_result_{run_id}"] = result
-                request.session.modified = True
-            except Exception:
-                pass
-            result_out = dict(result)
-            result_out["run_id"] = str(run_id)
-            result_out["redirect_url"] = f"/result/{run_id}/"
-            return Response(result_out, status=status.HTTP_200_OK)
-        except Exception as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        payload["run_id"] = str(run_id)
+        payload["redirect_url"] = f"/result/{run_id}/"
+        return Response(payload, status=status.HTTP_200_OK)
 
 
 
@@ -145,18 +205,18 @@ class AnalysisRunDetailView(RetrieveAPIView):
 
 
 class PublicAssessmentResultView(APIView):
-    """GET /api/v1/analysis/results/public/<uuid>/ - public access to session-stored assessment result."""
+    """GET /api/v1/analysis/results/public/<uuid>/ - hasil asesmen dari sesi (tanpa login)."""
+
     permission_classes = [AllowAny]
 
     def get(self, request, run_id=None, *args, **kwargs):
-        result = None
-        try:
-            result = request.session.get(f"assessment_result_{run_id}")
-        except Exception:
-            result = None
+        result = request.session.get(f"assessment_result_{run_id}")
         if not result:
             return Response({"detail": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+
         out = dict(result)
         out["run_id"] = str(run_id)
-        out["generated_at"] = out.get("generated_at")
+        out["category_label"] = CATEGORY_LABELS.get(
+            out.get("category"), out.get("category") or "-"
+        )
         return Response(out, status=status.HTTP_200_OK)

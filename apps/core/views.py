@@ -4,9 +4,12 @@ from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login
 from django.contrib.auth.decorators import user_passes_test
 from django.core.paginator import Paginator
+from django.db import DatabaseError
+from django.db.models import Prefetch
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.csrf import ensure_csrf_cookie
 
 from . import dashboard_data as dd
 from . import feedback_data as fd
@@ -14,6 +17,14 @@ from . import question_data as qd
 from .content import FEEDBACK_CATEGORIES, FEEDBACK_RATINGS, SECTIONS
 
 ADMIN_REMEMBER_SECONDS = 30 * 24 * 60 * 60  # "Ingat sesi saya selama 30 hari"
+
+# Dipakai saat section di DB tidak punya opsi aktif.
+DEFAULT_OPTIONS = [
+    {"value": 1, "label": "Opsi A"},
+    {"value": 2, "label": "Opsi B"},
+    {"value": 3, "label": "Opsi C"},
+    {"value": 4, "label": "Opsi D"},
+]
 
 
 # -----------------------------------------------------------------------
@@ -25,50 +36,74 @@ def home(request):
     return render(request, "core/home.html")
 
 
-def assessment(request):
-    """Form asesmen. Dinamis dari DB jika tersedia, fallback ke content.SECTIONS."""
-    from apps.core.models import QuestionSection
+def _sections_from_db():
+    """Bagian asesmen dari DB.
 
-    sections_qs = (
-        QuestionSection.objects.filter(is_active=True)
-        .prefetch_related("questions__options")
-        .order_by("order", "id")
-    )
-    if sections_qs.exists():
-        sections = []
-        total_questions = 0
-        for sec in sections_qs:
-            questions = []
-            for q in sec.questions.filter(is_active=True).order_by("order", "id"):
-                options = [
-                    {"value": opt.value, "label": opt.label}
-                    for opt in q.options.filter(is_active=True).order_by("order", "id")
-                ]
-                questions.append(
-                    {
-                        "code": q.code,
-                        "text": q.text,
-                        "hint": q.hint,
-                    }
+    Mengembalikan ([], 0) bila tabel belum ada (migrasi core belum dijalankan)
+    atau database tidak dapat dihubungi, sehingga pemanggil bisa memakai
+    fallback content.SECTIONS.
+    """
+    from apps.core.models import Question, QuestionOption, QuestionSection
+
+    try:
+        section_rows = list(
+            QuestionSection.objects.filter(is_active=True)
+            .prefetch_related(
+                Prefetch(
+                    "questions",
+                    queryset=Question.objects.filter(is_active=True).prefetch_related(
+                        Prefetch(
+                            "options",
+                            queryset=QuestionOption.objects.filter(is_active=True),
+                        )
+                    ),
                 )
-            if not questions:
-                continue
-            sections.append(
+            )
+            .order_by("order", "id")
+        )
+    except DatabaseError:
+        return [], 0
+
+    sections = []
+    total_questions = 0
+    for sec in section_rows:
+        questions = []
+        section_options = []
+        for question in sec.questions.all():
+            options = [
+                {"value": opt.value, "label": opt.label} for opt in question.options.all()
+            ]
+            if options and not section_options:
+                section_options = options
+            questions.append(
                 {
-                    "code": sec.code,
-                    "title": sec.title,
-                    "description": sec.description,
-                    "options": options or [
-                        {"value": 1, "label": "Opsi A"},
-                        {"value": 2, "label": "Opsi B"},
-                        {"value": 3, "label": "Opsi C"},
-                        {"value": 4, "label": "Opsi D"},
-                    ],
-                    "questions": questions,
+                    "code": question.code,
+                    "text": question.text,
+                    "hint": question.hint,
+                    "options": options,
                 }
             )
-            total_questions += len(questions)
-    else:
+        if not questions:
+            continue
+        sections.append(
+            {
+                "code": sec.code,
+                "title": sec.title,
+                "description": sec.description,
+                "options": section_options or DEFAULT_OPTIONS,
+                "questions": questions,
+            }
+        )
+        total_questions += len(questions)
+
+    return sections, total_questions
+
+
+@ensure_csrf_cookie
+def assessment(request):
+    """Form asesmen. Dinamis dari DB jika tersedia, fallback ke content.SECTIONS."""
+    sections, total_questions = _sections_from_db()
+    if not sections:
         sections = SECTIONS
         total_questions = sum(len(s["questions"]) for s in SECTIONS)
 
@@ -86,10 +121,9 @@ def assessment(request):
 
 
 def result(request, run_id=None):
-    """Halaman hasil. Data diambil lewat AJAX."""
+    """Halaman hasil. Data diambil lewat AJAX dari endpoint hasil publik."""
     ctx = {"run_id": run_id}
     if run_id:
-        ctx["run_url"] = f"/api/v1/analysis/runs/{run_id}/"
         ctx["results_url"] = f"/api/v1/analysis/results/public/{run_id}/"
     return render(request, "core/result.html", ctx)
 
@@ -199,17 +233,22 @@ def admin_questions(request):
     """Manajemen pertanyaan. Dinamis dari DB jika tersedia."""
     from apps.core.models import Question
 
-    questions_qs = (
-        Question.objects.select_related("section")
-        .prefetch_related("options")
-        .order_by("section__order", "order", "id")
-    )
-    if questions_qs.exists():
+    try:
+        questions_qs = list(
+            Question.objects.select_related("section")
+            .prefetch_related("options")
+            .order_by("section__order", "order", "id")
+        )
+    except DatabaseError:
+        # Migrasi core belum dijalankan: pakai data contoh.
+        questions_qs = []
+
+    if questions_qs:
         questions = []
         for q in questions_qs:
             options = [
                 {"kode": opt.code, "label": opt.label, "bobot": opt.value, "teks": f"{opt.code}: {opt.label} ({opt.value})"}
-                for opt in q.options.all().order_by("order", "id")
+                for opt in q.options.all()
             ]
             questions.append(
                 {
