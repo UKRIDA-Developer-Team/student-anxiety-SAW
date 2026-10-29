@@ -12,6 +12,7 @@ urlpatterns = [
     path("result/<uuid:run_id>/", views.result, name="result_detail"),
     path("about/", views.about, name="about"),
     path("feedback/", views.feedback, name="feedback"),
+    path("feedback/submit/", views.feedback_submit, name="feedback_submit"),
 
     # Portal admin
     path("portal/admin/", views.admin_login, name="admin_login"),

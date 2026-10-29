@@ -29,6 +29,7 @@ urlpatterns = [
     # Versioned REST API routes.
     path("api/v1/projects/", include("apps.projects.api_urls")),
     path("api/v1/analysis/", include("apps.analysis.api_urls")),
+    path("api/v1/core/", include("apps.core.api_urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="api-schema"),
     path(
         "api/docs/",

@@ -1,0 +1,228 @@
+import json
+from django.db import models, transaction
+from django.utils.text import slugify
+from rest_framework import status
+from rest_framework.permissions import IsAdminUser
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.analysis import services as saw_services
+from apps.core.models import Question, QuestionOption, QuestionSection
+
+
+FACTOR_KEYS = set(getattr(saw_services.saw, "RISK_FACTORS", []))
+SYMPTOM_KEYS = {"anxiety", "burnout", "stress"}
+
+
+class QuestionListCreateView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        questions = Question.objects.select_related("section").prefetch_related("options").order_by("order", "id")
+        results = [_question_to_dict(q) for q in questions]
+        return Response({"count": len(results), "results": results}, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        payload = getattr(request, "data", None)
+        if payload is None and hasattr(request, "body"):
+            body = request.body
+            if isinstance(body, bytes):
+                try:
+                    payload = json.loads(body)
+                except Exception:
+                    payload = {}
+            else:
+                payload = body
+        resp = _create_or_update_question(payload)
+        return resp
+
+
+class QuestionDetailView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, code):
+        try:
+            question = Question.objects.get(code=code)
+        except Question.DoesNotExist:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        payload = getattr(request, "data", None)
+        if payload is None and hasattr(request, "body"):
+            body = request.body
+            if isinstance(body, bytes):
+                try:
+                    payload = json.loads(body)
+                except Exception:
+                    payload = {}
+            else:
+                payload = body
+        resp = _create_or_update_question(payload, question)
+        return resp
+
+    def delete(self, request, code):
+        try:
+            question = Question.objects.get(code=code)
+        except Question.DoesNotExist:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        with transaction.atomic():
+            question.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _question_to_dict(q):
+    options = []
+    for opt in q.options.all().order_by("order", "id"):
+        options.append(
+            {
+                "kode": opt.code,
+                "label": opt.label,
+                "bobot": opt.value,
+                "teks": opt.label,
+            }
+        )
+    return {
+        "id": q.code,
+        "no": q.order or 0,
+        "section": q.section.title,
+        "section_code": q.section.code,
+        "judul": q.section.title,
+        "teks": q.text,
+        "catatan": q.hint or "",
+        "opsi": options,
+        "aktif": q.is_active,
+        "tanggal": q.created_at.strftime("%d/%m/%Y") if q.created_at else "",
+        "jam": q.created_at.strftime("%H:%M") if q.created_at else "",
+        "tipe": q.question_type,
+        "faktor": q.factor_key,
+    }
+
+
+def _create_or_update_question(payload, question=None):
+    created = question is None
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except Exception:
+            payload = {}
+
+    teks = (payload.get("teks") or payload.get("text") or "").strip()
+    judul = (payload.get("judul") or "").strip()
+    section_code = (payload.get("section_code") or payload.get("section") or "").strip()
+    question_type = (payload.get("question_type") or payload.get("tipe") or "factor").strip()
+    factor_key = (payload.get("factor_key") or payload.get("faktor") or "").strip().lower()
+    catatan = (payload.get("catatan") or payload.get("hint") or "").strip()
+    aktif = payload.get("aktif", True)
+    if isinstance(aktif, str):
+        aktif = aktif.lower() in ["true", "1", "yes", "on"]
+    opsi = payload.get("opsi") or payload.get("options") or []
+
+    errors = {}
+
+    if not teks:
+        errors["teks"] = ["Teks pertanyaan wajib diisi."]
+
+    if question_type not in ["factor", "symptom"]:
+        errors["question_type"] = ["Jenis pertanyaan tidak valid."]
+
+    if question_type == "factor":
+        if factor_key and factor_key not in FACTOR_KEYS:
+            errors["factor_key"] = ["Faktor kunci tidak valid."]
+    elif question_type == "symptom":
+        if factor_key and factor_key not in SYMPTOM_KEYS and factor_key not in getattr(saw_services.saw, "SYMPTOMS", []):
+            errors["factor_key"] = ["Faktor/gejala kunci tidak valid."]
+
+    if not section_code and not judul:
+        errors["section_code"] = ["Pilih section atau isi judul section baru."]
+        errors["judul"] = ["Pilih section atau isi judul section baru."]
+
+    if not isinstance(opsi, list) or len(opsi) != 4:
+        errors["opsi"] = ["Harus terdapat tepat 4 opsi (A-D)."]
+    else:
+        codes = []
+        for opt in opsi:
+            c = (opt.get("kode") or opt.get("code") or "").strip().upper()
+            codes.append(c)
+            label = (opt.get("label") or opt.get("teks") or "").strip()
+            if not label:
+                errors["opsi"] = ["Label opsi wajib diisi."]
+                break
+            try:
+                bobot = int(opt.get("bobot", opt.get("value", 0)))
+            except Exception:
+                errors["opsi"] = ["Bobot opsi harus berupa angka."]
+                break
+            if bobot < 0 or bobot > 4:
+                errors["opsi"] = ["Bobot opsi harus antara 0-4."]
+                break
+        if not errors.get("opsi") and sorted(codes) != ["A", "B", "C", "D"]:
+            errors["opsi"] = ["Kode opsi harus A, B, C, D."]
+
+    if errors:
+        return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        with transaction.atomic():
+            if section_code:
+                try:
+                    section = QuestionSection.objects.get(code=section_code)
+                except QuestionSection.DoesNotExist:
+                    errors["section_code"] = ["Section tidak ditemukan."]
+                    return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+            else:
+                base_slug = slugify(judul) or "section"
+                code_candidate = base_slug
+                i = 1
+                while QuestionSection.objects.filter(code=code_candidate).exists():
+                    i += 1
+                    code_candidate = f"{base_slug}-{i}"
+                max_order = QuestionSection.objects.aggregate(m=models.Max("order"))["m"] or 0
+                section = QuestionSection.objects.create(
+                    code=code_candidate,
+                    title=judul,
+                    description=judul,
+                    order=max_order + 1,
+                    is_active=True,
+                )
+
+            if question is None:
+                base_qslug = slugify(teks[:40]) or "q"
+                qcode = base_qslug
+                j = 1
+                while Question.objects.filter(code=qcode).exists():
+                    j += 1
+                    qcode = f"{base_qslug}-{j}"
+                max_qorder = Question.objects.filter(section=section).aggregate(m=models.Max("order"))["m"] or 0
+                question = Question.objects.create(
+                    section=section,
+                    code=qcode,
+                    text=teks,
+                    hint=catatan,
+                    order=max_qorder + 1,
+                    is_active=bool(aktif),
+                    factor_key=factor_key,
+                    question_type=question_type,
+                )
+            else:
+                question.section = section
+                question.text = teks
+                question.hint = catatan
+                question.is_active = bool(aktif)
+                question.factor_key = factor_key
+                question.question_type = question_type
+                question.save()
+
+            # Upsert options A-D
+            for idx, opt in enumerate(sorted(opsi, key=lambda x: (x.get("kode") or x.get("code") or ""))):
+                c = (opt.get("kode") or opt.get("code") or "").strip().upper()
+                label = (opt.get("label") or opt.get("teks") or "").strip()
+                bobot = int(opt.get("bobot", opt.get("value", 0)))
+                QuestionOption.objects.update_or_create(
+                    question=question,
+                    code=c,
+                    defaults={"label": label, "value": bobot, "order": idx},
+                )
+
+        result = _question_to_dict(question)
+        status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        return Response(result, status=status_code)
+    except Exception as e:
+        return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)

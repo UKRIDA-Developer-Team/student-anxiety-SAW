@@ -21,7 +21,6 @@ KATEGORI = {
 }
 
 KEPUASAN = {
-    "ideal": {"label": "Sangat Puas & Terbantu (Ideal)", "style": "bg-brand-300 text-brand-900"},
     "sangat": {"label": "Sangat Puas & Terbantu", "style": "bg-brand-300 text-brand-900"},
     "puas": {"label": "Puas & Informatif", "style": "bg-brand-100 text-brand-900"},
     "cukup": {"label": "Cukup Puas", "style": "bg-brand-100 text-brand-900"},
@@ -106,7 +105,54 @@ _ALL = [
 ]
 
 
+def _feedback_queryset_to_view(qs):
+    """Convert Feedback queryset to view dicts compatible with template."""
+    items = []
+    for entry in qs:
+        kat = KATEGORI.get(entry.category)
+        kep = KEPUASAN.get(entry.satisfaction) if entry.satisfaction else None
+        st = STATUS.get(entry.status) if entry.status else None
+        w = entry.created_at
+        items.append({
+            "id": str(entry.pk),
+            "nama": entry.name or "Responden Anonim",
+            "kontak": entry.email or "Kontak tidak dicantumkan",
+            "anonim": not entry.name,
+            "kategori": entry.category,
+            "kategori_label": kat["label"] if kat else entry.category,
+            "kategori_style": kat["style"] if kat else "bg-brand-100 text-brand-900",
+            "kepuasan": entry.satisfaction or "",
+            "kepuasan_label": kep["label"] if kep else "",
+            "kepuasan_style": kep["style"] if kep else "",
+            "status_label": st["label"] if st else "",
+            "status_style": st["style"] if st else "",
+            "waktu": f"{w.day:02d} {BULAN_SINGKAT[w.month - 1]} {w.year}, {w:%H:%M} WIB",
+            "pesan": entry.message,
+        })
+    return items
+
+
 def get_feedback(q="", kategori="", kepuasan=""):
+    try:
+        from .models import Feedback
+        from django.db.models import Q
+
+        qs = Feedback.objects.all()
+        if kategori in KATEGORI:
+            qs = qs.filter(category=kategori)
+        if kepuasan in KEPUASAN:
+            qs = qs.filter(satisfaction=kepuasan)
+        if q:
+            qs = qs.filter(
+                Q(name__icontains=q)
+                | Q(email__icontains=q)
+                | Q(message__icontains=q)
+            )
+        if qs.exists():
+            return _feedback_queryset_to_view(qs)
+    except Exception:
+        pass
+
     items = _ALL
     if kategori in KATEGORI:
         items = [x for x in items if x["kategori"] == kategori]
@@ -124,8 +170,32 @@ def get_feedback(q="", kategori="", kepuasan=""):
 
 
 def total_masuk():
+    try:
+        from .models import Feedback
+
+        if Feedback.objects.exists():
+            return Feedback.objects.count()
+    except Exception:
+        pass
     return len(_ALL)  # STUB
 
 
 def indeks_kepuasan():
+    try:
+        from .models import Feedback
+        from django.db.models import Avg
+
+        mapping = {"sangat": 5, "puas": 4, "cukup": 3, "kurang": 2}
+        qs = Feedback.objects.exclude(satisfaction__isnull=True).exclude(satisfaction="")
+        if qs.exists():
+            total = 0
+            count = 0
+            for f in qs:
+                if f.satisfaction in mapping:
+                    total += mapping[f.satisfaction]
+                    count += 1
+            if count:
+                return round(total / count, 1)
+    except Exception:
+        pass
     return INDEKS_KEPUASAN_STUB  # STUB

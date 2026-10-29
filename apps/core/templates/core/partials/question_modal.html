@@ -27,9 +27,9 @@
             <div class="grid gap-5 md:grid-cols-3">
                 <div>
                     <label for="question-section" class="block text-sm font-semibold text-brand-700">Pilihan Section *</label>
-                    <select id="question-section" name="section"
+                    <select id="question-section" name="section_code"
                             class="mt-2 w-full rounded-xl border border-brand-300/60 bg-white px-4 py-3 text-sm text-brand-900 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
-                        <option value="">Pilih section</option>
+                        <option value="">Buat section baru…</option>
                         {% for s in section_options %}
                         <option value="{{ s.value }}">{{ s.label }}</option>
                         {% endfor %}
@@ -37,14 +37,14 @@
                 </div>
 
                 <div>
-                    <label for="question-tipe" class="block text-sm font-semibold text-brand-700">Tipe Kriteria SAW *</label>
-                    <select id="question-tipe" name="type"
+                    <label for="question-type" class="block text-sm font-semibold text-brand-700">Jenis Pertanyaan *</label>
+                    <select id="question-type" name="question_type"
                             class="mt-2 w-full rounded-xl border border-brand-300/60 bg-white px-4 py-3 text-sm text-brand-900 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
-                        <option value="">Pilih tipe</option>
-                        <option value="benefit">Benefit</option>
-                        <option value="cost">Cost</option>
+                        <option value="">Pilih jenis</option>
+                        <option value="factor">Faktor Risiko</option>
+                        <option value="symptom">Gejala</option>
                     </select>
-                    <p class="mt-1 text-xs text-brand-900/60">Menentukan arah normalisasi SAW.</p>
+                    <p class="mt-1 text-xs text-brand-900/60">Faktor masuk ke skor V; gejala masuk ke skor S.</p>
                 </div>
 
                 <fieldset>
@@ -64,10 +64,33 @@
 
             {# Judul section #}
             <div>
-                <label for="question-judul" class="block text-sm font-semibold text-brand-700">Judul Section *</label>
+                <label for="question-judul" class="block text-sm font-semibold text-brand-700">Judul Section Baru (opsional)</label>
                 <input id="question-judul" type="text" name="judul" maxlength="100"
                        class="mt-2 w-full rounded-xl border border-brand-300/60 bg-white px-4 py-3 text-sm text-brand-900 placeholder:text-brand-900/40 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25"
-                       placeholder="Contoh: Durasi Tidur">
+                       placeholder="Isi jika membuat section baru">
+            </div>
+
+            {# Faktor/Gejala #}
+            <div>
+                <label for="question-factor" class="block text-sm font-semibold text-brand-700">Faktor / Gejala *</label>
+                <select id="question-factor" name="factor_key"
+                        class="mt-2 w-full rounded-xl border border-brand-300/60 bg-white px-4 py-3 text-sm text-brand-900 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
+                    <option value="">Pilih faktor atau gejala</option>
+                    <optgroup label="Faktor">
+                        {% for f in factor_options %}
+                        {% if f.group == "factor" %}
+                        <option value="{{ f.value }}">{{ f.label }}</option>
+                        {% endif %}
+                        {% endfor %}
+                    </optgroup>
+                    <optgroup label="Gejala">
+                        {% for f in factor_options %}
+                        {% if f.group == "symptom" %}
+                        <option value="{{ f.value }}">{{ f.label }}</option>
+                        {% endif %}
+                        {% endfor %}
+                    </optgroup>
+                </select>
             </div>
 
             {# Teks pertanyaan #}

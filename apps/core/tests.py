@@ -131,6 +131,18 @@ class AdminQuestionsTests(TestCase):
         self.assertContains(res, "Manajemen Pertanyaan Kuesioner")
         self.assertContains(res, "Durasi Tidur")
 
+    def test_admin_empty_state_tanpa_pertanyaan(self):
+        from apps.core.models import Question, QuestionOption, QuestionSection
+
+        QuestionOption.objects.all().delete()
+        Question.objects.all().delete()
+        QuestionSection.objects.all().delete()
+        self.client.force_login(self.admin)
+        res = self.client.get(self.url)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Tidak ada pertanyaan.")
+        self.assertNotContains(res, "Berapa rata-rata durasi tidur Anda setiap malam?")
+
     def test_pagination_halaman_kedua(self):
         self.client.force_login(self.admin)
         res = self.client.get(self.url, {"page": 2})
@@ -142,7 +154,8 @@ class AdminQuestionsTests(TestCase):
         self.assertContains(res, 'id="question-modal"')
         self.assertContains(res, 'id="question-form"')
         self.assertContains(res, 'id="questions-data"')
-        self.assertIn("Section 01", [o["value"] for o in res.context["section_options"]])
+        section_vals = [o["value"] for o in res.context["section_options"]]
+        self.assertTrue(any("section_01" in str(v) or "Durasi" in str(v) for v in section_vals))
 
     def test_modal_hapus_tersedia(self):
         self.client.force_login(self.admin)
@@ -154,9 +167,9 @@ class AdminQuestionsTests(TestCase):
     def test_dropdown_tipe_kriteria_tersedia(self):
         self.client.force_login(self.admin)
         res = self.client.get(self.url)
-        self.assertContains(res, 'id="question-tipe"')
-        self.assertContains(res, 'value="benefit"')
-        self.assertContains(res, 'value="cost"')
+        self.assertContains(res, 'id="question-type"')
+        self.assertContains(res, 'value="factor"')
+        self.assertContains(res, 'value="symptom"')
 
 @override_settings(STORAGES=TEST_STORAGES)
 class AdminFeedbackTests(TestCase):
@@ -206,11 +219,28 @@ class AdminFeedbackTests(TestCase):
 class AssessmentRouteTests(TestCase):
     """Rute asesmen tidak boleh bergantung pada skema DB yang belum dimigrasi."""
 
-    def test_halaman_asesmen_memakai_fallback_tanpa_data_db(self):
+    def test_halaman_asesmen_empty_state_tanpa_pertanyaan(self):
+        from apps.core.models import Question, QuestionOption, QuestionSection
+        QuestionOption.objects.all().delete()
+        Question.objects.all().delete()
+        QuestionSection.objects.all().delete()
         res = self.client.get(reverse("core:assessment"))
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "Kuesioner Asesmen Kecemasan")
+        self.assertContains(res, "Belum ada pertanyaan aktif")
+        self.assertNotContains(res, "Pertanyaan placeholder")
         self.assertEqual(res.context["submit_url"], "/api/v1/analysis/assess/")
+
+    def test_halaman_asesmen_menampilkan_pertanyaan_seed_dari_db(self):
+        from apps.core.models import Question
+
+        self.assertGreater(Question.objects.filter(is_active=True).count(), 0)
+        res = self.client.get(reverse("core:assessment"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Berapa rata-rata durasi tidur Anda setiap malam?")
+        self.assertContains(res, "&lt; 5 jam")
+        self.assertNotContains(res, "Pertanyaan placeholder")
+        self.assertNotContains(res, "Opsi A")
 
     def test_halaman_asesmen_tetap_tampil_saat_tabel_belum_ada(self):
         from apps.core.models import QuestionSection
@@ -227,9 +257,12 @@ class AssessmentRouteTests(TestCase):
     def test_halaman_asesmen_memakai_pertanyaan_dari_db(self):
         from apps.core.models import Question, QuestionOption, QuestionSection
 
+        QuestionOption.objects.all().delete()
+        Question.objects.all().delete()
+        QuestionSection.objects.all().delete()
         section = QuestionSection.objects.create(code="sec-db", title="Bagian DB")
         question = Question.objects.create(
-            section=section, code="q01", text="Pertanyaan dari DB?", factor_key="sleep_hours",
+            section=section, code="qdb01", text="Pertanyaan dari DB?", factor_key="sleep_hours",
         )
         QuestionOption.objects.create(question=question, code="A", label="Opsi dari DB", value=1)
 
@@ -261,33 +294,45 @@ class AssessmentApiTests(TestCase):
         )
 
     def test_menolak_asesmen_tanpa_bank_pertanyaan(self):
+        from apps.core.models import Question, QuestionOption, QuestionSection
+        QuestionOption.objects.all().delete()
+        Question.objects.all().delete()
+        QuestionSection.objects.all().delete()
         res = self._post({"q01": 3})
         self.assertEqual(res.status_code, 503)
 
     def test_menolak_jawaban_tidak_dikenal(self):
-        from apps.core.models import Question, QuestionSection
+        from apps.core.models import Question, QuestionOption, QuestionSection
 
+        QuestionOption.objects.all().delete()
+        Question.objects.all().delete()
+        QuestionSection.objects.all().delete()
         section = QuestionSection.objects.create(code="sec-api", title="Bagian API")
         Question.objects.create(
-            section=section, code="q01", text="Jam tidur?", factor_key="sleep_hours",
+            section=section, code="qapi01", text="Jam tidur?", factor_key="sleep_hours",
         )
 
         res = self._post({"kode-lain": 3})
         self.assertEqual(res.status_code, 400)
 
     def test_asesmen_lengkap_tersimpan_di_sesi(self):
-        from apps.core.models import Question, QuestionSection
+        from apps.core.models import Question, QuestionOption, QuestionSection
 
+        QuestionOption.objects.all().delete()
+        Question.objects.all().delete()
+        QuestionSection.objects.all().delete()
         section = QuestionSection.objects.create(code="sec-api", title="Bagian API")
-        Question.objects.create(
-            section=section, code="q01", text="Jam tidur?", factor_key="sleep_hours",
+        q1 = Question.objects.create(
+            section=section, code="qapi01", text="Jam tidur?", factor_key="sleep_hours",
         )
-        Question.objects.create(
-            section=section, code="q02", text="Skor cemas?", factor_key="anxiety",
+        q2 = Question.objects.create(
+            section=section, code="qapi02", text="Skor cemas?", factor_key="anxiety",
             question_type=Question.QuestionType.SYMPTOM,
         )
+        QuestionOption.objects.create(question=q1, code="A", label="x", value=1)
+        QuestionOption.objects.create(question=q2, code="A", label="y", value=1)
 
-        res = self._post({"q01": 8, "q02": 5})
+        res = self._post({"qapi01": 8, "qapi02": 5})
         self.assertEqual(res.status_code, 200)
         body = res.json()
         self.assertIn("run_id", body)

@@ -27,6 +27,13 @@
         <p id="form-message" class="mt-4 hidden rounded-lg px-4 py-3 text-sm" role="alert"></p>
     </section>
 
+    {% if not sections %}
+    <section class="rounded-2xl border border-brand-100 bg-surface p-8 text-center shadow-soft">
+        <h2 class="text-lg font-bold text-brand-700">Belum ada pertanyaan aktif</h2>
+        <p class="mt-2 text-sm text-brand-900/70">Bank pertanyaan asesmen belum diisi. Silakan hubungi admin untuk menambahkan pertanyaan terlebih dahulu.</p>
+    </section>
+    {% endif %}
+
     {% for section in sections %}
     <section class="rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft" data-section="{{ section.code }}">
         <header class="mb-6 flex items-start gap-4">
@@ -44,7 +51,7 @@
                 {% if q.hint %}<p class="px-1 text-xs text-brand-900/60">{{ q.hint }}</p>{% endif %}
 
                 <div class="mt-4 grid gap-3 sm:grid-cols-2">
-                    {% for opt in q.options|default:section.options %}
+                    {% for opt in q.options %}
                     <label class="cursor-pointer">
                         <input type="radio" name="{{ q.code }}" value="{{ opt.value }}" class="peer sr-only">
                         <span class="flex items-center gap-3 rounded-lg border border-brand-100 bg-brand-50/60 px-4 py-3 text-sm transition hover:border-brand-500
@@ -56,6 +63,8 @@
                             {{ opt.label }}
                         </span>
                     </label>
+                    {% empty %}
+                    <p class="text-sm text-brand-900/60">Belum ada opsi jawaban untuk pertanyaan ini.</p>
                     {% endfor %}
                 </div>
             </fieldset>
@@ -70,6 +79,7 @@
             Reset Jawaban
         </button>
         <button type="submit" id="submit-btn"
+                {% if not total_questions %}disabled{% endif %}
                 class="rounded-full bg-brand-300 px-6 py-3 font-bold text-brand-900 shadow-soft transition hover:bg-brand-500 hover:text-white disabled:opacity-60 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/40">
             Lihat Hasil Analisis
         </button>

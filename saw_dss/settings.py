@@ -30,11 +30,11 @@ SECRET_KEY = env(
     "DJANGO_SECRET_KEY"
 )
 
-DEBUG = env.bool("DJANGO_DEBUG")
+DEBUG = env.bool("DJANGO_DEBUG", default=False)
 
-ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS")
+ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 
-CSRF_TRUSTED_ORIGINS = env.list("DJANGO_CSRF_TRUSTED_ORIGINS")
+CSRF_TRUSTED_ORIGINS = env.list("DJANGO_CSRF_TRUSTED_ORIGINS", default=[])
 
 
 # -----------------------------------------------------------------------
@@ -59,7 +59,9 @@ THIRD_PARTY_APPS = [
 
 TAILWIND_APP_NAME = "theme"
 
-NPM_BIN_PATH = r"C:\Program Files\nodejs\npm.cmd"
+import shutil
+
+NPM_BIN_PATH = env("NPM_BIN_PATH", default=shutil.which("npm") or "npm")
 
 # Project apps.
 # - core: authentication and shared application logic
@@ -206,7 +208,7 @@ LOGGING = {
     },
     "root": {
         "handlers": ["console"],
-        "level": env("DJANGO_LOG_LEVEL"),
+        "level": env("DJANGO_LOG_LEVEL", default="INFO"),
     },
 }
 # -----------------------------------------------------------------------
@@ -214,3 +216,4 @@ LOGGING = {
 # -----------------------------------------------------------------------
 ADMIN_DASHBOARD_URL = "/portal/admin/dashboard/"
 LOGIN_URL = "core:admin_login"
+QUESTION_SUBMIT_URL = "/api/v1/core/questions/"

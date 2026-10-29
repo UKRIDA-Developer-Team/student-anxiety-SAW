@@ -1,30 +1,28 @@
 from urllib.parse import urlencode
+import json
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login
 from django.contrib.auth.decorators import user_passes_test
 from django.core.paginator import Paginator
 from django.db import DatabaseError
-from django.db.models import Prefetch
+from django.db.models import Max, Prefetch
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.csrf import ensure_csrf_cookie
+from django.views.decorators.csrf import ensure_csrf_cookie, csrf_exempt
+from django.views.decorators.http import require_http_methods
+
+from apps.analysis import services as saw_services
 
 from . import dashboard_data as dd
 from . import feedback_data as fd
 from . import question_data as qd
-from .content import FEEDBACK_CATEGORIES, FEEDBACK_RATINGS, SECTIONS
+from .content import FEEDBACK_CATEGORIES, FEEDBACK_RATINGS
+from .models import Feedback
 
 ADMIN_REMEMBER_SECONDS = 30 * 24 * 60 * 60  # "Ingat sesi saya selama 30 hari"
-
-# Dipakai saat section di DB tidak punya opsi aktif.
-DEFAULT_OPTIONS = [
-    {"value": 1, "label": "Opsi A"},
-    {"value": 2, "label": "Opsi B"},
-    {"value": 3, "label": "Opsi C"},
-    {"value": 4, "label": "Opsi D"},
-]
 
 
 # -----------------------------------------------------------------------
@@ -37,11 +35,12 @@ def home(request):
 
 
 def _sections_from_db():
-    """Bagian asesmen dari DB.
+    """Bagian asesmen dari bank pertanyaan di DB.
 
-    Mengembalikan ([], 0) bila tabel belum ada (migrasi core belum dijalankan)
-    atau database tidak dapat dihubungi, sehingga pemanggil bisa memakai
-    fallback content.SECTIONS.
+    Mengembalikan ``(None, 0)`` bila tabel belum ada (migrasi core belum
+    dijalankan) atau database tidak dapat dihubungi, dan ``([], 0)`` bila bank
+    pertanyaan kosong. Pemanggil menampilkan empty state pada kedua kasus —
+    pertanyaan placeholder tidak pernah dirender sebagai pengganti data DB.
     """
     from apps.core.models import Question, QuestionOption, QuestionSection
 
@@ -62,19 +61,16 @@ def _sections_from_db():
             .order_by("order", "id")
         )
     except DatabaseError:
-        return [], 0
+        return None, 0
 
     sections = []
     total_questions = 0
     for sec in section_rows:
         questions = []
-        section_options = []
         for question in sec.questions.all():
             options = [
                 {"value": opt.value, "label": opt.label} for opt in question.options.all()
             ]
-            if options and not section_options:
-                section_options = options
             questions.append(
                 {
                     "code": question.code,
@@ -90,7 +86,6 @@ def _sections_from_db():
                 "code": sec.code,
                 "title": sec.title,
                 "description": sec.description,
-                "options": section_options or DEFAULT_OPTIONS,
                 "questions": questions,
             }
         )
@@ -101,11 +96,13 @@ def _sections_from_db():
 
 @ensure_csrf_cookie
 def assessment(request):
-    """Form asesmen. Dinamis dari DB jika tersedia, fallback ke content.SECTIONS."""
+    """Form asesmen. Pertanyaan aktif diambil dari bank pertanyaan di DB."""
     sections, total_questions = _sections_from_db()
-    if not sections:
-        sections = SECTIONS
-        total_questions = sum(len(s["questions"]) for s in SECTIONS)
+    if sections is None:
+        # Tabel core belum ada / DB tidak terjangkau: tampilkan empty state agar
+        # halaman tidak 500 dan tidak menampilkan pertanyaan placeholder.
+        sections = []
+        total_questions = 0
 
     return render(
         request,
@@ -133,11 +130,69 @@ def about(request):
 
 
 def feedback(request):
+    submit_url = getattr(settings, "FEEDBACK_SUBMIT_URL", "")
+    if not submit_url:
+        submit_url = "/feedback/submit/"
     return render(request, "core/feedback.html", {
         "categories": FEEDBACK_CATEGORIES,
         "ratings": FEEDBACK_RATINGS,
-        "submit_url": getattr(settings, "FEEDBACK_SUBMIT_URL", ""),
+        "submit_url": submit_url,
     })
+
+
+@require_http_methods(["POST"])
+@ensure_csrf_cookie
+def feedback_submit(request):
+    try:
+        data = json.loads(request.body.decode("utf-8"))
+    except Exception:
+        return JsonResponse({"detail": "Data tidak valid."}, status=400)
+
+    name = (data.get("name") or "").strip() or None
+    email = (data.get("email") or "").strip() or None
+    category = (data.get("category") or "").strip()
+    rating = (data.get("rating") or "").strip() or None
+    message = (data.get("message") or "").strip()
+
+    # Map frontend rating values to model values
+    rating_map = {
+        "sangat_puas": "sangat",
+        "puas": "puas",
+        "cukup": "cukup",
+        "perlu_peningkatan": "kurang",
+    }
+    satisfaction = rating_map.get(rating, rating)
+
+    valid_categories = {c for c, _ in Feedback.Category.choices}
+    valid_satisfaction = {c for c, _ in Feedback.Satisfaction.choices}
+
+    if category not in valid_categories:
+        cat_map = {"hasil": "akurasi", "fitur": "saran"}
+        category = cat_map.get(category, category)
+    if satisfaction not in valid_satisfaction and satisfaction:
+        satisfaction = None
+
+    if not category or not message or satisfaction is None:
+        return JsonResponse(
+            {"detail": "Mohon pilih kategori, tingkat kepuasan, dan tuliskan masukan Anda."},
+            status=400,
+        )
+    if len(message) > 500:
+        return JsonResponse({"detail": "Pesan terlalu panjang."}, status=400)
+
+    try:
+        Feedback.objects.create(
+            name=name,
+            email=email,
+            category=category,
+            satisfaction=satisfaction,
+            status=None,
+            message=message,
+            created_at=timezone.now(),
+        )
+        return JsonResponse({"detail": "Terima kasih, masukan Anda telah terkirim."}, status=201)
+    except Exception:
+        return JsonResponse({"detail": "Gagal mengirim. Silakan coba lagi."}, status=500)
 
 
 # -----------------------------------------------------------------------
@@ -228,10 +283,11 @@ def admin_dashboard(request):
     })
 
 
+@ensure_csrf_cookie
 @user_passes_test(_is_admin, login_url="core:admin_login")
 def admin_questions(request):
-    """Manajemen pertanyaan. Dinamis dari DB jika tersedia."""
-    from apps.core.models import Question
+    """Manajemen pertanyaan. Sumber data: bank pertanyaan di DB."""
+    from apps.core.models import Question, QuestionSection
 
     try:
         questions_qs = list(
@@ -239,38 +295,50 @@ def admin_questions(request):
             .prefetch_related("options")
             .order_by("section__order", "order", "id")
         )
+        section_options = [
+            {"value": s.code, "label": s.title}
+            for s in QuestionSection.objects.filter(is_active=True).order_by("order", "id")
+        ]
     except DatabaseError:
-        # Migrasi core belum dijalankan: pakai data contoh.
+        # Tabel core belum ada: tampilkan empty state, bukan data contoh.
         questions_qs = []
+        section_options = []
 
-    if questions_qs:
-        questions = []
-        for q in questions_qs:
-            options = [
-                {"kode": opt.code, "label": opt.label, "bobot": opt.value, "teks": f"{opt.code}: {opt.label} ({opt.value})"}
-                for opt in q.options.all()
-            ]
-            questions.append(
-                {
-                    "id": q.code,
-                    "no": q.order or 0,
-                    "section": q.section.title if q.section else "",
-                    "judul": q.section.title if q.section else "",
-                    "teks": q.text,
-                    "catatan": q.hint,
-                    "opsi": options,
-                    "aktif": q.is_active,
-                    "tanggal": q.updated_at.strftime("%d %b %Y") if q.updated_at else "",
-                    "jam": q.updated_at.strftime("%H:%M WIB") if q.updated_at else "",
-                    "tipe": q.question_type,
-                }
-            )
-        total_aktif = sum(1 for qq in questions if qq["aktif"])
-        section_options = qd.get_section_options(questions) if questions else []
-    else:
-        questions = qd.get_questions()
-        total_aktif = qd.count_active(questions)
-        section_options = qd.get_section_options(questions)
+    questions = []
+    for q in questions_qs:
+        options = [
+            {"kode": opt.code, "label": opt.label, "bobot": opt.value, "teks": opt.label}
+            for opt in sorted(q.options.all(), key=lambda x: (x.order, x.id))
+        ]
+        questions.append(
+            {
+                "id": q.code,
+                "no": q.order or 0,
+                "section": q.section.title if q.section else "",
+                "section_code": q.section.code if q.section else "",
+                "judul": q.section.title if q.section else "",
+                "teks": q.text,
+                "catatan": q.hint or "",
+                "opsi": options,
+                "aktif": q.is_active,
+                "tanggal": q.updated_at.strftime("%d %b %Y") if q.updated_at else "",
+                "jam": q.updated_at.strftime("%H:%M WIB") if q.updated_at else "",
+                "tipe": q.question_type,
+                "faktor": q.factor_key or "",
+            }
+        )
+    total_aktif = sum(1 for qq in questions if qq["aktif"])
+
+    factor_options = []
+    # Add risk factors
+    try:
+        for fk in getattr(saw_services.saw, "RISK_FACTORS", []):
+            label = fk.replace("_", " ").title()
+            factor_options.append({"value": fk, "label": label, "group": "factor"})
+    except Exception:
+        pass
+    for sk in ["anxiety", "burnout", "stress"]:
+        factor_options.append({"value": sk, "label": sk.replace("_", " ").title(), "group": "symptom"})
 
     page_obj = Paginator(questions, qd.PAGE_SIZE).get_page(request.GET.get("page"))
 
@@ -285,29 +353,62 @@ def admin_questions(request):
             "total_aktif": total_aktif,
             "questions": questions,
             "section_options": section_options,
-            "question_submit_url": getattr(settings, "QUESTION_SUBMIT_URL", ""),
+            "factor_options": factor_options,
+            "question_submit_url": getattr(settings, "QUESTION_SUBMIT_URL", "/api/v1/core/questions/"),
         },
     )
 
 
 @user_passes_test(_is_admin, login_url="core:admin_login")
 def admin_feedback(request):
-    """Review feedback pengguna. Filter dan paginasi dilakukan di data layer."""
+    """Review feedback pengguna. Filter dan paginasi dilakukan dari database."""
+    from django.db.models import Q
+
     q = request.GET.get("q", "").strip()
     kategori = request.GET.get("kategori", "")
     kepuasan = request.GET.get("kepuasan", "")
 
-    items = fd.get_feedback(q=q, kategori=kategori, kepuasan=kepuasan)
-    page_obj = Paginator(items, fd.PAGE_SIZE).get_page(request.GET.get("page"))
+    try:
+        if Feedback.objects.exists():
+            qs = Feedback.objects.all()
+            if kategori in dict(Feedback.Category.choices):
+                qs = qs.filter(category=kategori)
+            if kepuasan in dict(Feedback.Satisfaction.choices):
+                qs = qs.filter(satisfaction=kepuasan)
+            if q:
+                qs = qs.filter(
+                    Q(name__icontains=q)
+                    | Q(email__icontains=q)
+                    | Q(message__icontains=q)
+                )
 
-    # Query string untuk link paginasi, tanpa parameter page
+            total_masuk = Feedback.objects.count()
+            items = fd._feedback_queryset_to_view(qs)
+            total_hasil = len(items)
+            page_obj = Paginator(items, fd.PAGE_SIZE).get_page(request.GET.get("page"))
+        else:
+            items = fd.get_feedback(q=q, kategori=kategori, kepuasan=kepuasan)
+            total_masuk = fd.total_masuk()
+            total_hasil = len(items)
+            page_obj = Paginator(items, fd.PAGE_SIZE).get_page(request.GET.get("page"))
+    except Exception:
+        items = fd.get_feedback(q=q, kategori=kategori, kepuasan=kepuasan)
+        total_masuk = fd.total_masuk()
+        total_hasil = len(items)
+        page_obj = Paginator(items, fd.PAGE_SIZE).get_page(request.GET.get("page"))
+
     filter_params = {k: v for k, v in {"q": q, "kategori": kategori, "kepuasan": kepuasan}.items() if v}
     filter_qs = f"&{urlencode(filter_params)}" if filter_params else ""
 
+    try:
+        idx = fd.indeks_kepuasan()
+    except Exception:
+        idx = fd.indeks_kepuasan()
+
     return render(request, "core/admin_feedback.html", {
         "today_label": dd.format_tanggal_id(timezone.localdate()),
-        "total_masuk": fd.total_masuk(),
-        "indeks_kepuasan": fd.indeks_kepuasan(),
+        "total_masuk": total_masuk,
+        "indeks_kepuasan": idx,
         "q": q,
         "kategori": kategori,
         "kepuasan": kepuasan,
@@ -315,6 +416,6 @@ def admin_feedback(request):
         "kepuasan_options": fd.KEPUASAN_OPTIONS,
         "page_obj": page_obj,
         "page_window": dd.page_window(page_obj.number, page_obj.paginator.num_pages),
-        "total_hasil": len(items),
+        "total_hasil": total_hasil,
         "filter_qs": filter_qs,
     })

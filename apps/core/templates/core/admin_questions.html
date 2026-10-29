@@ -33,13 +33,14 @@
     </div>
 
     <div class="mt-5 overflow-x-auto">
-        <table class="w-full min-w-[1000px] text-left text-sm">
+        <table class="w-full min-w-[1100px] text-left text-sm">
             <thead class="bg-brand-100 text-xs font-bold uppercase tracking-wide text-brand-700">
                 <tr>
                     <th scope="col" class="rounded-l-xl px-4 py-4 text-center">No.</th>
                     <th scope="col" class="px-4 py-4">Section &amp; Judul</th>
+                    <th scope="col" class="px-4 py-4">Jenis / Faktor</th>
                     <th scope="col" class="px-4 py-4">Teks Pertanyaan Utama</th>
-                    <th scope="col" class="px-4 py-4">Pilihan Jawaban (Bobot 0–3)</th>
+                    <th scope="col" class="px-4 py-4">Pilihan Jawaban (Bobot 0-3)</th>
                     <th scope="col" class="px-4 py-4 text-center">Status</th>
                     <th scope="col" class="px-4 py-4">Terakhir Diperbarui</th>
                     <th scope="col" class="rounded-r-xl px-4 py-4 text-center">Aksi</th>
@@ -53,8 +54,18 @@
                     </td>
 
                     <td class="px-4 py-5">
+                        {% if q.section == q.judul %}
+                        <p class="font-bold text-brand-700">{{ q.section }}</p>
+                        {% else %}
                         <p class="font-bold text-brand-700">{{ q.section }}</p>
                         <p class="text-xs font-bold text-brand-700/80">{{ q.judul }}</p>
+                        {% endif %}
+                    </td>
+
+                    <td class="px-4 py-5">
+                        <span class="inline-flex items-center rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">
+                            {% if q.tipe == "symptom" %}Gejala{% else %}Faktor{% endif %}{% if q.faktor %} · {{ q.faktor }}{% endif %}
+                        </span>
                     </td>
 
                     <td class="max-w-xs px-4 py-5">
@@ -103,7 +114,7 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="7" class="px-4 py-10 text-center text-brand-900/70">Belum ada pertanyaan. Tambahkan pertanyaan pertama Anda.</td>
+                    <td colspan="8" class="px-4 py-10 text-center text-brand-900/70">Belum ada pertanyaan. Tambahkan pertanyaan pertama Anda.</td>
                 </tr>
                 {% endfor %}
             </tbody>

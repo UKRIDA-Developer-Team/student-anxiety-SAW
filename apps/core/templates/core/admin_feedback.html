@@ -55,15 +55,15 @@
       class="mt-6 grid gap-3 rounded-2xl border border-brand-100 bg-brand-100/60 p-4 md:grid-cols-[1fr_15rem_15rem]">
     <label class="relative flex items-center">
         <span class="sr-only">Cari masukan</span>
-        <svg class="pointer-events-none absolute left-4 h-4 w-4 text-brand-900/50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <svg class="pointer-events-none absolute left-4 h-4 w-4 text-brand-700/60 dark:text-brand-900/70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input type="search" name="q" value="{{ q }}"
                placeholder="Cari nama pengirim, email, isi saran, atau kendala..."
-               class="w-full rounded-xl border border-brand-300/60 bg-white py-3 pl-11 pr-4 text-sm text-brand-900 placeholder:text-brand-900/45 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
+               class="w-full rounded-xl border border-brand-300/60 bg-surface py-3 pl-11 pr-4 text-sm text-brand-900 placeholder:text-brand-900/45 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
     </label>
 
     <label class="sr-only" for="filter-kategori">Kategori masukan</label>
     <select id="filter-kategori" name="kategori" data-autosubmit
-            class="w-full rounded-xl border border-brand-300/60 bg-white px-4 py-3 text-sm text-brand-900 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
+            class="w-full rounded-xl border border-brand-300/60 bg-surface px-4 py-3 text-sm text-brand-900 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
         {% for value, label in kategori_options %}
         <option value="{{ value }}" {% if value == kategori %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
@@ -71,7 +71,7 @@
 
     <label class="sr-only" for="filter-kepuasan">Tingkat kepuasan</label>
     <select id="filter-kepuasan" name="kepuasan" data-autosubmit
-            class="w-full rounded-xl border border-brand-300/60 bg-white px-4 py-3 text-sm text-brand-900 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
+            class="w-full rounded-xl border border-brand-300/60 bg-surface px-4 py-3 text-sm text-brand-900 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
         {% for value, label in kepuasan_options %}
         <option value="{{ value }}" {% if value == kepuasan %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
