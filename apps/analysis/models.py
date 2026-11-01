@@ -266,6 +266,53 @@ class AnalysisRun(models.Model):
         return f"Run #{self.pk} ({self.project.name}, {self.status})"
 
 
+class FactorSetting(models.Model):
+    """Per-factor cost/benefit direction shared across all questions using that factor."""
+
+    class CriterionType(models.TextChoices):
+        BENEFIT = "benefit", "Benefit"
+        COST = "cost", "Cost"
+
+    factor_key = models.SlugField(unique=True)
+    criterion_type = models.CharField(max_length=10, choices=CriterionType.choices)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.factor_key} ({self.criterion_type})"
+
+
+class MiningDataset(models.Model):
+    """Uploaded CSV dataset for mining/training SPK weights."""
+
+    class Status(models.TextChoices):
+        UPLOADED = "uploaded", "Uploaded"
+        INVALID = "invalid", "Invalid"
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    name = models.CharField(max_length=255)
+    file = models.FileField(upload_to="mining/datasets/%Y/%m/")
+    original_filename = models.CharField(max_length=255)
+    size_bytes = models.PositiveIntegerField()
+    row_count = models.PositiveIntegerField(default=0)
+    columns = models.JSONField(default=list)
+    profile = models.JSONField(default=dict)
+    preview = models.JSONField(default=list)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.UPLOADED)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.name
+
+
 class ParameterSPK(models.Model):
     """
     Versioned parameters for SAW (Opsi B): active version used for scoring.
@@ -286,6 +333,15 @@ class ParameterSPK(models.Model):
     validation_metrics = models.JSONField(default=dict)
     warnings = models.JSONField(default=list)
     config = models.JSONField(default=dict, blank=True)
+    dataset = models.ForeignKey(MiningDataset, null=True, blank=True, on_delete=models.SET_NULL)
+    model_name = models.CharField(max_length=50, null=True, blank=True)
+    model_report = models.JSONField(default=dict, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
 
     class Meta:
         ordering = ["-created_at"]

@@ -11,7 +11,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import AnalysisRun, Project
-from .serializers import AnalysisRunCreateSerializer, AnalysisRunSerializer
+from .serializers import (
+    AnalysisRunCreateSerializer,
+    AnalysisRunResultsSerializer,
+    AnalysisRunSerializer,
+)
 from .services import scoring
 from .services.recommendations import CATEGORY_LABELS
 from .services.runner import execute_run
@@ -60,6 +64,7 @@ class AnalysisRunResultsView(RetrieveAPIView):
     """GET .../analysis/runs/{id}/results/ — fetch a stored run's results."""
 
     permission_classes = [IsAuthenticated]
+    serializer_class = AnalysisRunResultsSerializer
     lookup_url_kwarg = "run_id"
     lookup_field = "pk"
 

@@ -41,7 +41,8 @@
                     <th scope="col" class="px-4 py-4">Jenis / Faktor</th>
                     <th scope="col" class="px-4 py-4">Teks Pertanyaan Utama</th>
                     <th scope="col" class="px-4 py-4">Pilihan Jawaban (Bobot 0-3)</th>
-                    <th scope="col" class="px-4 py-4 text-center">Status</th>
+                    <th scope="col" class="px-4 py-4 text-center">Kriteria</th>
+
                     <th scope="col" class="px-4 py-4">Terakhir Diperbarui</th>
                     <th scope="col" class="rounded-r-xl px-4 py-4 text-center">Aksi</th>
                 </tr>
@@ -82,15 +83,20 @@
                     </td>
 
                     <td class="px-4 py-5 text-center">
+                        {% if q.tipe == "symptom" %}
+                        <span class="inline-flex items-center rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">Gejala</span>
+                        {% else %}
                         <button type="button" role="switch"
-                                aria-checked="{% if q.aktif %}true{% else %}false{% endif %}"
-                                aria-label="Ubah status pertanyaan {{ q.no }}"
-                                data-action="toggle-status" data-question-id="{{ q.id }}"
-                                class="relative inline-flex h-6 w-11 items-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 {% if q.aktif %}bg-brand-700{% else %}bg-brand-100 ring-1 ring-brand-300{% endif %}">
-                            <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition {% if q.aktif %}translate-x-5{% else %}translate-x-0.5{% endif %}"></span>
+                                aria-checked="{% if q.criterion_type == 'cost' %}true{% else %}false{% endif %}"
+                                aria-label="Ubah kriteria untuk faktor {{ q.faktor }}"
+                                data-action="toggle-criterion" data-factor-key="{{ q.factor_key|default:q.faktor }}"
+                                class="relative inline-flex h-6 w-11 items-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 {% if q.criterion_type == 'cost' %}bg-brand-700{% else %}bg-brand-100 ring-1 ring-brand-300{% endif %}">
+                            <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition {% if q.criterion_type == 'cost' %}translate-x-5{% else %}translate-x-0.5{% endif %}"></span>
                         </button>
-                        <p class="mt-1 text-xs font-bold {% if q.aktif %}text-brand-700{% else %}text-brand-900/50{% endif %}">{% if q.aktif %}Aktif{% else %}Nonaktif{% endif %}</p>
+                        <p class="mt-1 text-xs font-bold {% if q.criterion_type == 'cost' %}text-brand-700{% else %}text-brand-900/70{% endif %}">{% if q.criterion_type == 'cost' %}Cost{% else %}Benefit{% endif %}</p>
+                        {% endif %}
                     </td>
+
 
                     <td class="px-4 py-5">
                         <p>{{ q.tanggal }}</p>

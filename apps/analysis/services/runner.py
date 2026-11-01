@@ -14,8 +14,11 @@ from . import insights, saw
 
 
 def _build_config_snapshot(criteria) -> list[dict]:
+    # IDs are stringified on purpose: JSONField values must be JSON-native.
+    # SQLite tolerates UUID objects, but psycopg2's JSON adapter uses the
+    # standard library encoder and raises TypeError on PostgreSQL.
     return [
-        {"id": c.id, "name": c.name, "type": c.type, "weight": c.weight}
+        {"id": str(c.id), "name": c.name, "type": c.type, "weight": c.weight}
         for c in criteria
     ]
 

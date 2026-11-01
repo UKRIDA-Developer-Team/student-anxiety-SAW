@@ -25,6 +25,9 @@ services:
           name: student-anxiety-db
           property: connectionString
 
+# To use Supabase (or any external Postgres) instead of the Render database
+# below, remove the DATABASE_URL entry above and the `databases:` block, then
+# set DATABASE_URL as a secret in the Render dashboard. See DEPLOYMENT.md.
 databases:
   - name: student-anxiety-db
     plan: free

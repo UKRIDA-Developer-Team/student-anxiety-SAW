@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional
 from django.core.cache import cache
 
 from apps.analysis.models import ParameterSPK
+from apps.analysis.services import saw
 
 
 # Expert weights as per plan (temporary, replace with AHP)
@@ -41,6 +42,28 @@ SYMPTOM_SCALES = {
 }
 
 
+def _validate_weights_final(weights_final):
+    try:
+        if not isinstance(weights_final, dict):
+            raise ValueError("invalid")
+        required = set(saw.RISK_FACTORS)
+        if set(weights_final.keys()) != required:
+            raise ValueError("invalid keys")
+        total = 0.0
+        for k in required:
+            v = weights_final[k]
+            # Check numeric
+            fv = float(v)
+            if fv < 0 or not (fv == fv):  # negative or NaN
+                raise ValueError("invalid value")
+            total += fv
+        if total <= 0:
+            raise ValueError("zero sum")
+        return True
+    except Exception:
+        return False
+
+
 def get_active_parameters(force_refresh: bool = False) -> Dict[str, Any]:
     cache_key = "saw_active_parameters"
     if not force_refresh:
@@ -51,9 +74,40 @@ def get_active_parameters(force_refresh: bool = False) -> Dict[str, Any]:
     try:
         param = ParameterSPK.objects.filter(is_active=True).first()
         if param:
+            weights_final = param.weights_final or dict(EXPERT_WEIGHTS)
+            if not _validate_weights_final(weights_final):
+                # Fallback to expert weights with warning
+                warnings = list(param.warnings or [])
+                warnings.append("INVALID_ACTIVE_PARAMS")
+                try:
+                    import logging
+
+                    logger = logging.getLogger(__name__)
+                    logger.warning(f"INVALID_ACTIVE_PARAMS for version {param.version}")
+                except Exception:
+                    pass
+                result = {
+                    "version": str(param.version),
+                    "weights_final": dict(EXPERT_WEIGHTS),
+                    "weights_expert": param.weights_expert or dict(EXPERT_WEIGHTS),
+                    "weights_data": param.weights_data or {},
+                    "thresholds": param.thresholds or dict(DEFAULT_THRESHOLDS),
+                    "alpha": param.alpha,
+                    "n_samples": param.n_samples,
+                    "method": param.method,
+                    "warnings": warnings,
+                    "has_active": True,
+                    "model_name": getattr(param, "model_name", None),
+                    "is_legacy": (not getattr(param, "model_report", None) or getattr(param, "model_name", None) != "random_forest"),
+                }
+                cache.set(cache_key, result, timeout=300)
+                return result
+
+            model_name = getattr(param, "model_name", None)
+            is_legacy = (not getattr(param, "model_report", None) or model_name != "random_forest")
             result = {
                 "version": str(param.version),
-                "weights_final": param.weights_final or dict(EXPERT_WEIGHTS),
+                "weights_final": dict(weights_final),
                 "weights_expert": param.weights_expert or dict(EXPERT_WEIGHTS),
                 "weights_data": param.weights_data or {},
                 "thresholds": param.thresholds or dict(DEFAULT_THRESHOLDS),
@@ -62,6 +116,8 @@ def get_active_parameters(force_refresh: bool = False) -> Dict[str, Any]:
                 "method": param.method,
                 "warnings": list(param.warnings or []),
                 "has_active": True,
+                "model_name": model_name,
+                "is_legacy": is_legacy,
             }
             cache.set(cache_key, result, timeout=300)
             return result
@@ -80,6 +136,8 @@ def get_active_parameters(force_refresh: bool = False) -> Dict[str, Any]:
         "method": "expert",
         "warnings": ["NO_ACTIVE_PARAMS"],
         "has_active": False,
+        "model_name": None,
+        "is_legacy": True,
     }
     cache.set(cache_key, result, timeout=60)
     return result
@@ -87,3 +145,4 @@ def get_active_parameters(force_refresh: bool = False) -> Dict[str, Any]:
 
 def invalidate_parameters_cache():
     cache.delete("saw_active_parameters")
+

@@ -50,8 +50,8 @@ class CriterionValueSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = AlternativeCriterionValue
-        fields = ["id", "alternative", "criterion", "raw_value", "source", "created_at"]
-        read_only_fields = ["id", "created_at"]
+        fields = ["id", "alternative", "criterion", "raw_value", "source"]
+        read_only_fields = ["id"]
 
     def validate(self, attrs):
         alternative = attrs["alternative"]

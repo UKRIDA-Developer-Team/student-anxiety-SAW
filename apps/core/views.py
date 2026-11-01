@@ -288,6 +288,7 @@ def admin_dashboard(request):
 def admin_questions(request):
     """Manajemen pertanyaan. Sumber data: bank pertanyaan di DB."""
     from apps.core.models import Question, QuestionSection
+    from apps.analysis.models import FactorSetting
 
     try:
         questions_qs = list(
@@ -304,12 +305,23 @@ def admin_questions(request):
         questions_qs = []
         section_options = []
 
+    # Get factor settings
+    factor_settings = {}
+    try:
+        for fs in FactorSetting.objects.all():
+            factor_settings[fs.factor_key] = fs.criterion_type
+    except Exception:
+        factor_settings = {}
+
     questions = []
     for q in questions_qs:
         options = [
             {"kode": opt.code, "label": opt.label, "bobot": opt.value, "teks": opt.label}
             for opt in sorted(q.options.all(), key=lambda x: (x.order, x.id))
         ]
+        criterion_type = None
+        if q.question_type == "factor" and q.factor_key:
+            criterion_type = factor_settings.get(q.factor_key)
         questions.append(
             {
                 "id": q.code,
@@ -325,6 +337,8 @@ def admin_questions(request):
                 "jam": q.updated_at.strftime("%H:%M WIB") if q.updated_at else "",
                 "tipe": q.question_type,
                 "faktor": q.factor_key or "",
+                "factor_key": q.factor_key or "",
+                "criterion_type": criterion_type,
             }
         )
     total_aktif = sum(1 for qq in questions if qq["aktif"])
@@ -354,13 +368,97 @@ def admin_questions(request):
             "questions": questions,
             "section_options": section_options,
             "factor_options": factor_options,
+            "factor_settings": factor_settings,
             "question_submit_url": getattr(settings, "QUESTION_SUBMIT_URL", "/api/v1/core/questions/"),
+        },
+    )
+
+
+
+@ensure_csrf_cookie
+@user_passes_test(_is_admin, login_url="core:admin_login")
+def admin_data_mining(request):
+    from apps.analysis.models import MiningDataset, ParameterSPK
+    from apps.analysis.api_mining import serialize_parameter
+    from apps.analysis.services.parameters import EXPERT_WEIGHTS
+    from apps.analysis.models import FactorSetting
+
+    datasets = list(MiningDataset.objects.all()[:20])
+    dataset_id = request.GET.get("dataset")
+    selected_dataset = None
+    if dataset_id:
+        try:
+            selected_dataset = MiningDataset.objects.filter(pk=dataset_id).first()
+        except Exception:
+            selected_dataset = None
+    if not selected_dataset and datasets:
+        selected_dataset = datasets[0]
+
+    param_versions = []
+    for p in ParameterSPK.objects.all()[:10]:
+        try:
+            param_versions.append(serialize_parameter(p))
+        except Exception:
+            param_versions.append({
+                "id": str(p.id),
+                "version": p.version,
+                "is_active": p.is_active,
+                "model_name": getattr(p, "model_name", None),
+                "is_legacy": (not getattr(p, "model_report", None) or getattr(p, "model_name", None) != "random_forest"),
+            })
+
+    param_id = request.GET.get("param")
+    selected_param = None
+    if param_id:
+        try:
+            selected_param = ParameterSPK.objects.filter(pk=param_id).first()
+        except Exception:
+            selected_param = None
+    if not selected_param:
+        selected_param = ParameterSPK.objects.filter(is_active=True).first()
+    if not selected_param:
+        selected_param = ParameterSPK.objects.first()
+    selected_param_data = serialize_parameter(selected_param) if selected_param else None
+
+    factor_settings = {}
+    try:
+        for fs in FactorSetting.objects.all():
+            factor_settings[fs.factor_key] = fs.criterion_type
+    except Exception:
+        factor_settings = {}
+
+    expert_weights = {}
+    if selected_param_data and selected_param_data.get("weights_expert"):
+        expert_weights = selected_param_data.get("weights_expert")
+    else:
+        expert_weights = dict(EXPERT_WEIGHTS)
+
+    return render(
+        request,
+        "core/admin_data_mining.html",
+        {
+            "today_label": dd.format_tanggal_id(timezone.localdate()),
+            "datasets": datasets,
+            "selected_dataset": selected_dataset,
+            "param_versions": param_versions,
+            "selected_param": selected_param_data,
+            "factor_settings": factor_settings,
+            "expert_weights": expert_weights,
+            "mining_urls": {
+                "upload": "/api/v1/analysis/mining/datasets/",
+                "datasets": "/api/v1/analysis/mining/datasets/",
+                "train": "/api/v1/analysis/mining/datasets/{id}/train/",
+                "expert_weights": "/api/v1/analysis/mining/parameters/{id}/expert-weights/",
+                "activate": "/api/v1/analysis/mining/parameters/{id}/activate/",
+            },
+            "factor_url_template": "/api/v1/core/factors/",
         },
     )
 
 
 @user_passes_test(_is_admin, login_url="core:admin_login")
 def admin_feedback(request):
+
     """Review feedback pengguna. Filter dan paginasi dilakukan dari database."""
     from django.db.models import Q
 

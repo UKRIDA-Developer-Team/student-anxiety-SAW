@@ -19,12 +19,29 @@ FACTOR_DIRECTIONS = {
 }
 
 
+def get_factor_directions():
+    """Get factor directions from FactorSetting with fallback."""
+    try:
+        from apps.analysis.models import FactorSetting
+
+        directions = {}
+        for fs in FactorSetting.objects.all():
+            directions[fs.factor_key] = fs.criterion_type
+        # Merge with fallback
+        result = dict(FACTOR_DIRECTIONS)
+        result.update(directions)
+        return result
+    except Exception:
+        return dict(FACTOR_DIRECTIONS)
+
+
 def compute_saw_score(
     factors: Dict[str, float],
     weights: Dict[str, float] = None,
     thresholds: Dict[str, float] = None,
     use_fixed_ranges: bool = True,
     criterion_ranges: Dict[str, tuple] = None,
+    directions: Dict[str, str] = None,
 ) -> Dict[str, Any]:
     """
     Compute V from 6 risk factors only.
@@ -35,13 +52,16 @@ def compute_saw_score(
     if thresholds is None:
         params = parameters.get_active_parameters()
         thresholds = params["thresholds"]
+    if directions is None:
+        directions = get_factor_directions()
     
     # Build criteria specs for the 6 factors
     criteria = []
     for fname in saw.RISK_FACTORS:
         w = float(weights.get(fname, 0.0))
-        ctype = FACTOR_DIRECTIONS.get(fname, "benefit")
+        ctype = directions.get(fname, FACTOR_DIRECTIONS.get(fname, "benefit"))
         criteria.append({"name": fname, "type": ctype, "weight": w})
+
     
     # Create single alternative
     alt = {"id": "student", "label": "Student", "values": factors}
@@ -112,6 +132,7 @@ def assess_student(
     
     # Compute SAW for risk factors
     saw_result = compute_saw_score(factors_clean, weights, thresholds, use_fixed_ranges=use_fixed_ranges, criterion_ranges=criterion_ranges)
+
     
     # Compute symptom status
     symptom_result = decision.compute_symptom_status(

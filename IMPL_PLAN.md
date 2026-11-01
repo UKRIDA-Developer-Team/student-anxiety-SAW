@@ -1,521 +1,666 @@
-# Implementation Plan: DB-Backed Question Bank & Portal Admin Wiring
+# Implementation Plan — Random Forest Weighting + Data Mining Admin Page + Cost/Benefit Criteria
 
-- **Created:** 2026-10-28 15:30
-- **Last Updated:** 2026-10-28 15:32
-- **Status:** Planning (ready to implement)
-- **Overall Progress:** 0/17 tasks complete (0%)
-- **Target Branch/PR:** `dev` (current branch; no PR yet)
+Status: planned (nothing implemented yet)
+Scope owners: Data Mining (weighting pipeline), DSS (SAW consumption), Frontend/Admin (portal page)
 
 ---
 
-## Resume Instructions
+## 1. Goal
 
-**Current focus right now:** `P0-01` — re-verify the baseline, then start `P1-01` (seed data migration).
+Replace the ad-hoc Pearson `|r|` weighting in `train_spk` with a real data mining
+model, expose the whole flow in the admin portal, and make cost/benefit a real,
+editable part of the SAW configuration.
 
-Read this section first; it is enough to start cold.
+Concretely:
 
-1. Work from repo root `C:\coding_stuff\student-anxiety-SAW` on Windows/PowerShell. Use `venv\Scripts\python.exe` (Python 3.12.10). Do **not** use `.venv/` (3.14, missing packages).
-2. Run the baseline checks before touching anything:
-   ```powershell
-   venv\Scripts\python.exe manage.py check
-   $env:DATABASE_URL="sqlite:///:memory:"
-   venv\Scripts\python.exe manage.py test apps.core apps.analysis
-   venv\Scripts\python.exe -m pytest apps/analysis/tests -q
-   ```
-   Expected baseline: `check` clean, Django tests green (41 at time of writing: 33 before the seed exists), `pytest` 12 passed.
-3. There are **uncommitted changes** on `dev` from the previous session that already fix the assessment routes. They are the foundation for this work:
-   `apps/core/views.py`, `apps/core/templates/core/assessment.html`, `apps/core/templates/core/result.html`, `apps/core/tests.py`, `apps/analysis/views.py`, `apps/analysis/services/recommendations.py`, `static/js/assessment.js`, `static/js/result.js`, `theme/static/css/dist/styles.css`.
-   **Do not revert or `git checkout` these.** Build on top of them.
-4. `.env` points `DATABASE_URL` at Supabase. For local runs/tests override it:
-   ```powershell
-   $env:DATABASE_URL="sqlite:///:memory:"     # tests
-   $env:DATABASE_URL="sqlite:///test_local.db" # local manual checks (may already have core tables + seed rows)
-   ```
-5. Execute phases **in order**: P1 (seed) → P2 (API + view) → P3 (UI) → P4 (tests) → P5 (docs + remote migrate + E2E).
-6. **Gotchas that will bite you:**
-   - `apps/` has no `__init__.py`, so bare `manage.py test` finds 0 tests. Always pass dotted labels (`apps.core`).
-   - Bare `pytest -q` at repo root errors collecting `scripts/test_*.py` and `tests_tmp/test_*.py`. Use `pytest apps/analysis/tests`.
-   - The real analysis-run path is `/api/v1/analysis/analysis/runs/<uuid>/` (the app `api_urls.py` prefixes with `analysis/` again). The assessment flow uses `/api/v1/analysis/assess/` and `/api/v1/analysis/results/public/<uuid>/`. Do not use the run endpoints for `/result/<id>/`.
-   - `migrate` with no app label against Supabase fails in `analysis.0002` (`bigint` → `uuid`). Only run `migrate core`.
-   - `QUESTION_SUBMIT_URL` does not exist yet in `saw_dss/settings.py`.
-   - Tailwind: `theme/static_src/node_modules` is **not** committed but was installed in the last session. If `manage.py tailwind build` fails with `rimraf is not recognized`, run `npm install --no-audit --no-fund` in `theme/static_src` first.
-   - Pagination of the portal table is `PAGE_SIZE = 5` in `apps/core/question_data.py`; the seed adds exactly 5 questions, so pagination tests will now cross a page boundary.
+1. **Random Forest is the primary weighting model.** Feature importances produce
+   `weights_data`, blended with expert weights using the existing α rule.
+   Pearson correlation and OLS standardized coefficients are **report-only
+   comparators**.
+2. **Cost/benefit is per factor**, stored in one table, edited from the
+   "Manajemen Pertanyaan" page through the existing status chip.
+3. **New questions are always active.** The active/inactive control is removed
+   from the UI; `is_active` stays in the model for backward compatibility.
+4. **New admin page `/portal/admin/data-mining/`** handles upload → preview →
+   train → edit expert weights, in one Tailwind page matching the current portal
+   style.
 
----
+Out of scope (deliberately deferred):
 
-## Goal & Success Criteria
-
-**Goal:** Make the database the single source of truth for assessment questions, and make the portal admin at `/portal/admin/pertanyaan/` a working CRUD UI that writes to that database.
-
-**Why:** Today both public pages render hardcoded placeholders from two *different* static sources (`apps/core/content.py` for `/assessment/`, `apps/core/question_data.py::_QUESTIONS_STUB` for the portal table). The portal modal cannot save anything (`data-submit-url=""`, no API), and the modal fields do not match the model, so even a wired form could not produce a question that participates in SAW scoring.
-
-**Definition of done:**
-1. `manage.py migrate core` on the configured Supabase DB creates `core_questionsection`, `core_question`, `core_questionoption` and seeds the 5 PSQI questions with `factor_key`/`question_type`.
-2. `/assessment/` renders those 5 questions and their real option labels (not "Section Card 1" / "Pertanyaan placeholder 1").
-3. `/portal/admin/pertanyaan/` lists the same 5 questions, renders `data-submit-url="/api/v1/core/questions/"`, and lets a staff user create / edit / delete questions and options; changes persist and appear on `/assessment/` after reload.
-4. Saving a question with `question_type=factor` + `factor_key` changes which SAW factor the answer feeds (`apps/analysis/views.py::map_answers`), and `question_type=symptom` feeds the symptom branch.
-5. Non-staff users get 403 from the question API; anonymous users get 403/401.
-6. All suites green: `manage.py test apps.core apps.analysis`, `pytest apps/analysis/tests`, `manage.py check`, `makemigrations --check`.
-7. `docs/CONTRACT.md` documents the new endpoint and the `Question`/option shapes.
-
-**Non-goals (explicitly out of scope):**
-- Reconciling option values (0–3) with `scoring`'s raw ranges (see Risks R4).
-- Building a project-level criteria editor; this is only the assessment question bank.
-- Changing SAW math, decision thresholds, or the results payload.
-- Reworking the result page design.
+- Full preprocessing (dedup, median imputation of outliers, row dropping rules).
+  This plan only adds non-destructive profiling so the preview is meaningful.
+  The hook (`apps/analysis/services/preprocessing.py`) is created and documented.
+- K-Means clustering for the BK recap (design doc §4, optional/last).
+- Fixing `map_answers` overwriting duplicate factor answers (see §11).
+- Before-activation A/B comparison of the active version vs a candidate RF
+  version (ΔV, category changes, rank correlation). Deferred; legacy versions
+  stay re-activatable, so rollback is the safety net instead. See §4.4.
+- Migrating or re-deriving old `ParameterSPK` weights with the new model. Old
+  rows are kept as historical records (see §4.4).
 
 ---
 
-## Key Decisions
+## 2. Locked decisions
 
-| # | Decision | Rationale |
-|---|---|---|
-| D1 | **DB is the single source of truth.** `content.SECTIONS` and `question_data._QUESTIONS_STUB` stay only as fallbacks when the `core` tables are missing (`DatabaseError`). | Keeps `/assessment/` and the portal from 500ing before migrations, without letting stale static data masquerade as real data. |
-| D2 | **Seed via data migration `apps/core/migrations/0002_seed_questions.py`**, not a management command or fixture. | Runs automatically everywhere (`migrate core`, test DB creation, deploy). Idempotent via `get_or_create`. |
-| D3 | **Seed section titles from the admin stub** ("Durasi Tidur", "Latensi Tidur", "Gangguan Tidur", "Kebugaran Pagi", "Higienitas Layar") instead of "Section 01"… | The portal table renders `section` and `judul`; using the title for both would duplicate text. Also aligns seeded data with the existing `AdminQuestionsTests.test_admin_melihat_daftar_pertanyaan` expectation of "Durasi Tidur". |
-| D4 | **New staff-only API at `/api/v1/core/questions/`** with `POST`/`GET` list and `PATCH`/`DELETE` detail keyed by question `code` (slug). | Matches the JS client's existing URL construction (`submitUrl + id + "/"`), keeps IDs human-readable, avoids exposing integer PKs (CONTRACT §4). |
-| D5 | **Replace the modal's "Tipe Kriteria SAW (benefit/cost)" with "Jenis Pertanyaan" (factor/symptom) + "Faktor / Gejala" (`factor_key`).** | `Question` has no benefit/cost field; direction is hardcoded per factor in `scoring.FACTOR_DIRECTIONS`. Without `question_type`/`factor_key` the form cannot express what `map_answers` needs. |
-| D6 | **Section dropdown is fed by `QuestionSection` rows, and a blank `section_code` + filled `judul` creates a new section** (slugified code, `order = max+1`). | Today the dropdown is derived from existing questions, so the very first section can never be created from the UI. |
-| D7 | **Distinguish "tables missing" from "tables present but empty".** `DatabaseError` → stub fallback; empty queryset → real empty state with the "Tambah Pertanyaan" CTA. | Current code silently shows stub data for an empty DB, which hides whether a save worked. |
-| D8 | **DELETE hard-deletes the question** (options cascade). "Nonaktif" remains the soft-delete path and is what `/assessment/` and scoring filter on (`is_active=True`). | Matches the delete modal copy ("Ya, Hapus Permanen"); the active toggle already provides deactivation. |
-| D9 | **Keep the honest 503** from `map_answers` when the question bank is truly empty. Do not fabricate a low-risk result. | Already established; seed makes it unreachable in normal operation but it stays as a safety net. |
-| D10 | **Add `apps/core/admin.py` as an optional final task.** | Gives superusers a fallback at `/admin/`; not required for the portal flow. |
+| Topic | Decision |
+| --- | --- |
+| Primary mining model | `RandomForestRegressor` on the 6 normalized risk factors, target `anxiety_score` |
+| Comparators | Pearson `|r|` (existing) + OLS standardized `|β|` (design doc). Report only, never used for `weights_data` |
+| Cost/benefit storage | New `FactorSetting` row per `factor_key` (shared across every question with that factor) |
+| Does cost/benefit affect scoring | Yes. `scoring.compute_saw_score()` reads directions from `FactorSetting`; hardcoded map is fallback only |
+| Training execution | Synchronous in the HTTP request (spinner in UI) |
+| Expert-weight edit | Mutates the existing `ParameterSPK` row, recomputes `weights_final`, logs the edit in `config` |
+| Activation | Training always saves inactive; explicit "Aktifkan" button |
+| New questions | Forced `is_active=True` server-side; no status control in the modal |
+| Legacy `ParameterSPK` rows | Kept and never re-derived with RF; still loadable and activatable; labelled `legacy` instead of mislabelled as RF |
+| Legacy expert-weight edits | Allowed; same blend formula, recompute from stored `weights_data` + `alpha`, row stays labelled legacy |
+| Legacy A/B comparison | Deferred (see §1 out-of-scope); rollback via re-activation instead |
+| Determinism | `random_state=42` everywhere; two runs on the same CSV must yield identical weights |
+| Styling | Tailwind only, reusing `brand`/`surface`/`shadow-soft` tokens. No new `<style>` blocks, no raw CSS files |
 
----
-
-## Constraints & Assumptions
-
-- **Python/Django:** Django 5.2.17, DRF 3.16.1, SQLite for tests, Supabase/Postgres for the configured DB.
-- **Windows/PowerShell** only; no POSIX shell assumptions. Quote paths.
-- **UUID contract:** `apps/core` models use BigAutoField PKs internally, but the API/UI keys on string `code` (slug). Do not expose integer PKs. (Note this is a deliberate exception to CONTRACT §4's UUID rule, justified by human-readable question codes; flag it in the CONTRACT update.)
-- **Contract changes need cross-owner sign-off** (`docs/CONTRACT.md` header). The new endpoint is additive, but the doc update should be called out in the PR.
-- **No client-side scoring:** the portal only edits config rows; `/assessment/` still POSTs answers to `/api/v1/analysis/assess/`.
-- **Seed content** is taken verbatim from `tests_tmp/seed_core.py` (question text, hints, option labels, 0–3 values, factor keys). That file is the reference; do not invent new wording.
-- **Test DB** is created from migrations, so after P1-01 every test starts with 5 seeded questions. Existing tests that assume an empty bank must be updated (P4-01).
+Known behavior change: existing `ParameterSPK` versions were produced by Pearson
+weights and are not numerically comparable with Random Forest versions. They are
+not structurally incompatible — SAW only consumes `weights_final` — so they keep
+scoring students until an RF version is explicitly activated. The full handling
+is specified in §4.4 and must be recorded in `CHANGELOG.md`.
 
 ---
 
-## Architecture Overview
+## 3. Mining service
 
-```
-Admin UI (portal)                         Public UI
-/portal/admin/pertanyaan/                 /assessment/
-  admin_questions view                      assessment view
-  + question_modal partial                  + _sections_from_db()
-  + admin_questions.js                      + content.SECTIONS fallback
-        |  fetch JSON                             |
-        v                                         v
-/api/v1/core/questions/                   /api/v1/analysis/assess/  (POST answers)
-  apps/core/api_views.py                    apps/analysis/views.py
-  IsAdminUser                               map_answers() -> factor_key/question_type
-        |                                         |
-        v                                         v
-  QuestionSection / Question / QuestionOption  scoring.assess_student() -> session
-        ^                                         |
-        | 0002_seed_questions (5 PSQI rows)       v
-        |                                   /api/v1/analysis/results/public/<id>/
-        |                                         |
-        +---------------- both read -------------+--> /result/<id>/ (static/js/result.js)
+### 3.1 `apps/analysis/services/preprocessing.py` (new)
+
+Home for the later cleaning work. For now, profiling only:
+
+- `read_csv(file_obj_or_path) -> pandas.DataFrame`
+  - UTF-8 with BOM tolerance (`utf-8-sig`), strip column whitespace, lowercase
+    column names, reject empty files.
+- `profile_frame(df) -> dict`
+  - `columns`, `row_count`, `duplicate_count`
+  - `missing` per column (count)
+  - `out_of_range` per column, validated against `saw.DEFAULT_CRITERION_RANGES`
+    and the symptom scales (anxiety 0–21, burnout 0–10, stress 1–10)
+  - `preview` = first 50 rows as JSON-safe `list[dict]`
+  - `warnings` list (e.g. `MISSING_TARGET`, `UNKNOWN_COLUMNS`, `EMPTY_DATASET`)
+- No imputation, no dropping. The result is explicitly labelled in the UI as
+  "validasi dasar — pembersihan belum diterapkan".
+
+### 3.2 `apps/analysis/services/mining.py` (new)
+
+Pure module, no Django imports (same convention as `saw.py`, so pytest can test
+it without the app registry).
+
+Constants:
+
+```python
+MINING_TARGET = "anxiety_score"
+RANDOM_STATE = 42
+FEATURES = saw.RISK_FACTORS          # 6 risk factors
+DEFAULT_N_ESTIMATORS = 400
 ```
 
-**Data flow for an edit:** portal form → `POST/PATCH /api/v1/core/questions/` → `Question`/`QuestionOption` rows → `/assessment/` renders them → student answers POST to `/api/v1/analysis/assess/` → `map_answers()` reads `Question.factor_key` + `question_type` → SAW result.
+`train_weights(frame, expert_weights, alpha=None, n_estimators=400) -> dict`:
 
-**Files touched:**
+1. **Guard**
+   - Drop rows with a missing/non-numeric target.
+   - Median-impute remaining factor gaps (temporary guard until real
+     preprocessing lands); drop rows with more than 2 missing factors.
+   - `n_valid` is reported and used for the α rule.
+2. **Normalize** features with `saw.normalize(..., use_fixed_range=True)` using
+   the fixed ranges, so OLS and the V validation operate on the same scale.
+3. **Primary model**
 
-| File | Action |
-|---|---|
-| `apps/core/migrations/0002_seed_questions.py` | create |
-| `apps/core/api_views.py` | create |
-| `apps/core/api_urls.py` | create |
-| `apps/core/admin.py` | create (optional) |
-| `apps/core/views.py` | modify `admin_questions`, extract helper |
-| `apps/core/templates/core/admin_questions.html` | modify table |
-| `apps/core/templates/core/partials/question_modal.html` | modify fields |
-| `static/js/admin_questions.js` | modify payload/fill logic |
-| `saw_dss/settings.py` | add `QUESTION_SUBMIT_URL` |
-| `saw_dss/urls.py` | include `api/v1/core/` |
-| `apps/core/tests.py` | update + add tests |
-| `docs/CONTRACT.md` | document endpoint/shape |
-| `theme/static/css/dist/styles.css` | regenerate (artifact) |
+   ```python
+   RandomForestRegressor(
+       n_estimators=n_estimators,
+       min_samples_leaf=max(1, n_valid // 100),
+       random_state=RANDOM_STATE,
+       n_jobs=-1,
+   )
+   ```
 
----
+   - `weights_data = feature_importances_ / sum(feature_importances_)`.
+   - Also compute `permutation_importance` on the holdout
+     (`n_repeats=10`, `random_state=RANDOM_STATE`) and report it as a
+     robustness column — it does **not** replace `weights_data`.
+   - If the importance total is 0 (degenerate target): fall back to expert
+     weights, `method="random_forest_fallback_no_signal"`, warn
+     `INSUFFICIENT_SIGNAL`.
+4. **Comparators (report only)**
+   - Pearson `|r|` per factor vs target (reuse the logic currently in
+     `train_spk.py`).
+   - OLS: `LinearRegression` on standardized features → `|β|` normalized to sum 1.
+5. **Direction check** (design doc §3)
+   - Theory direction from `FactorSetting`/fallback map.
+   - If `sign(Pearson)` or `sign(OLS β)` contradicts theory, halve that factor's
+     importance before normalizing, and append `DIRECTION_CONFLICT:<factor>`.
+6. **Blend**
 
-## Dependencies
+   ```python
+   alpha = explicit or (0.5 if n >= 100 else 0.3 if n >= 30 else 0.0)
+   weights_final = renormalize(alpha * weights_data + (1 - alpha) * weights_expert)
+   ```
 
-- **Internal:** `apps.core.models.QuestionSection/Question/QuestionOption` (already committed in `472d370`), `apps.analysis.services.saw.RISK_FACTORS`/`SYMPTOMS`, `apps.analysis.services.parameters.SYMPTOM_SCALES`, `apps/analysis/views.py::map_answers`.
-- **External:** none new. DRF already installed; `IsAdminUser` is part of DRF.
-- **Ordering:** P1 before P2 (tests/seed interplay), P2 before P3 (JS needs a real URL), P3 before P4-03 (Tailwind), P5 after P4.
-- **Blocker:** remote Supabase state. `core.0001_initial` is unapplied. If the `core_*` tables already exist without a migration record, use `migrate core --fake-initial` (see P1-02).
+7. **Validation** (fixed split, `test_size=0.30`, `random_state=RANDOM_STATE`)
+   - RF vs OLS: `R²`, `MAE`, `RMSE` on the holdout.
+   - Spearman between V (computed with `weights_final` on holdout features) and
+     `anxiety_score`, plus p-value (`scipy.stats.spearmanr`).
+   - `WEAK_VALIDITY` when `rho < 0.30` or `p >= 0.05`.
+   - Sensitivity: shift each weight ±10%, recompute the ranking on the holdout,
+     report the minimum rank correlation (`< 0.90` → `SENSITIVE_WEIGHTS`).
+8. **Warnings** collected into a list: `SMALL_SAMPLE` (n < 100),
+   `INSUFFICIENT_DATA` (n < 30), `DIRECTION_CONFLICT`, `WEAK_VALIDITY`,
+   `INSUFFICIENT_SIGNAL`, `SENSITIVE_WEIGHTS`.
 
----
+Return shape (stored in `ParameterSPK.model_report`):
 
-## Implementation Phases
+```python
+{
+    "model": "random_forest",
+    "n_valid": int,
+    "alpha": float,
+    "weights_data": {factor: float},
+    "weights_expert": {factor: float},
+    "weights_final": {factor: float},
+    "feature_importances": {factor: float},
+    "permutation_importance": {factor: float},
+    "comparisons": {
+        "pearson": {"weights": {...}, "r": {...}},
+        "ols": {"weights": {...}, "beta": {...}},
+    },
+    "metrics": {
+        "random_forest": {"r2": ..., "mae": ..., "rmse": ...},
+        "ols": {"r2": ..., "mae": ..., "rmse": ...},
+        "spearman_v_anxiety": {"rho": ..., "p_value": ...},
+        "sensitivity_min_rank_corr": ...,
+    },
+    "warnings": [...],
+    "range": {"rows_in": int, "rows_used": int, "dropped": int},
+}
+```
 
-### Phase 0 — Baseline & Safety
+`recompute_final_weights(weights_data, weights_expert, alpha) -> dict` is shared
+by training and the expert-weight edit endpoint so both use one formula.
 
-#### [ ] P0-01 — Confirm baseline and protect uncommitted work
+### 3.3 `apps/analysis/management/commands/train_spk.py` (refactor)
 
-- **Description:** Run `manage.py check`, `manage.py test apps.core apps.analysis`, and `pytest apps/analysis/tests`. Record the counts. Inspect `git status --short` and confirm the 9 modified files listed in Resume Instructions are present. Optionally create a local commit/stash marker before starting (ask the user first — do not commit unprompted).
-- **Files:** none (read-only).
-- **Dependencies:** none.
-- **Acceptance Criteria:** `check` clean; Django suite green; `pytest apps/analysis/tests` 12 passed; `git status` matches the expected file list.
-- **Notes/Session:**
-
----
-
-### Phase 1 — Data Layer (seed + remote migrate)
-
-#### [ ] P1-01 — Add idempotent seed data migration
-
-- **Description:** Create `apps/core/migrations/0002_seed_questions.py` with `dependencies = [("core", "0001_initial")]`. Forward function `seed_questions(apps, schema_editor)`:
-  - For each of the 5 rows in `tests_tmp/seed_core.py`, build:
-    - `QuestionSection.objects.get_or_create(code="section_01".."section_05", defaults={"title": <stub judul>, "description": <same judul>, "order": 1..5})`.
-      Titles/descriptions: `Durasi Tidur`, `Latensi Tidur`, `Gangguan Tidur`, `Kebugaran Pagi`, `Higienitas Layar`.
-    - `Question.objects.get_or_create(code="q01".."q05", defaults={"section": sec, "text": ..., "hint": ..., "order": 1, "factor_key": ..., "question_type": "factor", "is_active": True})`.
-      Factor keys: `q01/q02/q03 -> sleep_hours`, `q04 -> physical_activity`, `q05 -> study_hours_per_day`.
-    - Four `QuestionOption.objects.get_or_create(question=q, code="A".."D", defaults={"label": ..., "value": 0..3, "order": 0..3})` using the exact labels/values from `tests_tmp/seed_core.py`.
-  - Do **not** overwrite existing rows (use `defaults` only), so re-running does not clobber admin edits.
-  - Reverse function deletes `QuestionSection` rows with codes `section_01..section_05` (cascades questions/options). Do not delete anything else.
-  - Use `apps.get_model("core", "Question")` etc., not direct imports.
-- **Files:** create `apps/core/migrations/0002_seed_questions.py`.
-- **Dependencies:** P0-01.
-- **Acceptance Criteria:**
-  - `manage.py makemigrations --check --dry-run` → "No changes detected".
-  - Fresh SQLite DB: `migrate core` then shell shows `Question.objects.count() == 5`, `QuestionOption.objects.count() == 20`.
-  - Running `migrate core` twice is a no-op (no duplicates).
-  - `migrate core zero` then `migrate core` restores the 5 rows cleanly.
-- **Notes/Session:**
-
-#### [ ] P1-02 — Apply `core` migrations to Supabase
-
-- **Description:** Check current state with `venv\Scripts\python.exe manage.py showmigrations core` using the configured `.env`. Then run `venv\Scripts\python.exe manage.py migrate core`. If `0001_initial` reports "table already exists" (tables created manually earlier), run `manage.py migrate core --fake-initial`. **Never** run bare `migrate` (it will fail in `analysis.0002`).
-- **Files:** none (DB state).
-- **Dependencies:** P1-01.
-- **Acceptance Criteria:** `showmigrations core` shows `[X] 0001_initial` and `[X] 0002_seed_questions`; `manage.py shell -c "from apps.core.models import Question; print(Question.objects.count())"` prints 5 (or more if admins already added rows).
-- **Notes/Session:** This is the task that actually removes the placeholders in production. If credentials/network are unavailable, mark `[!]` blocked and note it in Handoff Notes.
-
----
-
-### Phase 2 — CRUD API + Admin View
-
-#### [ ] P2-01 — Implement `apps/core/api_views.py`
-
-- **Description:** Staff-only JSON API. Keep it small; a DRF `APIView` pair is enough (no need for routers/serializers if manual validation is clearer).
-  - `QuestionListCreateView(APIView)`, `permission_classes = [IsAdminUser]`:
-    - `GET`: return `{"count": n, "results": [<question>]}` (plain list is also acceptable since the portal does not consume GET; prefer consistency with the existing paginated contract via `PageNumberPagination`).
-    - `POST`: create.
-  - `QuestionDetailView(APIView)`, `permission_classes = [IsAdminUser]`:
-    - `PATCH`: partial update by `code`.
-    - `DELETE`: hard delete; return 204.
-  - **Request payload shape** (must match what `admin_questions.js` sends):
-    ```json
-    {
-      "section_code": "section_01",
-      "judul": "Durasi Tidur",
-      "teks": "Berapa rata-rata durasi tidur Anda setiap malam?",
-      "catatan": "Dihitung saat benar-benar terlelap hingga pagi.",
-      "question_type": "factor",
-      "factor_key": "sleep_hours",
-      "aktif": true,
-      "opsi": [
-        {"kode": "A", "label": "< 5 jam", "bobot": 3},
-        {"kode": "B", "label": "5-6 jam", "bobot": 2},
-        {"kode": "C", "label": "7-8 jam", "bobot": 0},
-        {"kode": "D", "label": "> 9 jam", "bobot": 1}
-      ]
-    }
-    ```
-  - **Validation rules:**
-    - `teks` required, non-empty; `judul` required only when `section_code` is empty.
-    - `section_code` must exist if provided; otherwise `slugify(judul)` (handle collisions with a numeric suffix), `title = judul`, `order = (max order) + 1`.
-    - `question_type ∈ {"factor", "symptom"}`; `factor_key` must be in `saw.RISK_FACTORS` for `factor` and in `{"anxiety", "burnout", "stress"}` (or the `saw.SYMPTOMS` keys) for `symptom`. Unknown → 400 `{"factor_key": ["..."]}`.
-    - `opsi` must contain exactly `A,B,C,D`, unique codes, non-empty labels, integer `bobot` 0–4 (UI restricts 0–3, server accepts 0–4 to stay compatible with the model).
-    - Options are upserted by `(question, code)` via `update_or_create`; extra option codes in the DB are left alone (or deactivated — pick one and document it; recommendation: leave alone to avoid destructive surprises).
-  - **Response shape:** the same object shape as the portal's `questions-data` JSON (see P2-04), so the JS could re-render without a reload later.
-  - Wrap DB writes in `transaction.atomic()`.
-- **Files:** create `apps/core/api_views.py`.
-- **Dependencies:** P1-01 (models/migrations), `apps/analysis/services/saw.py`.
-- **Acceptance Criteria:** covered by P4-02 tests; manual `curl`/shell POST as staff returns 201 and creates section+question+options.
-- **Notes/Session:** `map_answers()` lowercases `factor_key`; store lowercase keys exactly as in `saw.RISK_FACTORS`.
-
-#### [ ] P2-02 — Wire URLs
-
-- **Description:** Create `apps/core/api_urls.py` with `app_name = "core-api"` and:
-  ```python
-  path("questions/", QuestionListCreateView.as_view(), name="question-list"),
-  path("questions/<slug:code>/", QuestionDetailView.as_view(), name="question-detail"),
-  ```
-  Mount in `saw_dss/urls.py`: `path("api/v1/core/", include("apps.core.api_urls"))`.
-- **Files:** create `apps/core/api_urls.py`; modify `saw_dss/urls.py`.
-- **Dependencies:** P2-01.
-- **Acceptance Criteria:** `reverse("core-api:question-list") == "/api/v1/core/questions/"`; `manage.py check` clean; `/api/schema/` still generates.
-- **Notes/Session:**
-
-#### [ ] P2-03 — Add `QUESTION_SUBMIT_URL` setting
-
-- **Description:** In `saw_dss/settings.py`, add `QUESTION_SUBMIT_URL = "/api/v1/core/questions/"` near the other app settings (after `REST_FRAMEWORK` is fine). Do not hardcode it in the template.
-- **Files:** modify `saw_dss/settings.py`.
-- **Dependencies:** P2-02.
-- **Acceptance Criteria:** `settings.QUESTION_SUBMIT_URL` resolves; the portal page emits a non-empty `data-submit-url`.
-- **Notes/Session:**
-
-#### [ ] P2-04 — Rework `admin_questions` view
-
-- **Description:** In `apps/core/views.py`:
-  - Add `@ensure_csrf_cookie` to `admin_questions`.
-  - Extract a helper `_question_rows_from_db()` returning `None` on `DatabaseError` and `[]` on an empty table. Use `None` → `qd.get_questions()` stub; `[]` → real empty list.
-  - For each DB question emit:
-    ```python
-    {
-      "id": q.code, "no": q.order or 0,
-      "section": q.section.title, "section_code": q.section.code,
-      "judul": q.section.title,          # keep for backwards-compatible JS
-      "teks": q.text, "catatan": q.hint,
-      "opsi": [{"kode", "label", "bobot", "teks"}...],
-      "aktif": q.is_active,
-      "tanggal": ..., "jam": ...,
-      "tipe": q.question_type, "faktor": q.factor_key,
-    }
-    ```
-  - `section_options` from `QuestionSection.objects.order_by("order")` → `[{"value": code, "label": f"{title}"}]` (no "Section 01" duplication).
-  - Add `factor_options` for the modal: the 6 `saw.RISK_FACTORS` plus `anxiety`/`burnout`/`stress`, each `{"value", "label", "group": "factor"|"symptom"}`. Labels may be humanized keys (e.g. `sleep_hours` → "Jam tidur") — keep them in Python, not JS.
-  - Keep pagination (`qd.PAGE_SIZE`).
-- **Files:** modify `apps/core/views.py`.
-- **Dependencies:** P1-01 (sections exist), P2-03.
-- **Acceptance Criteria:** portal page renders seeded rows with correct `section_code`/`faktor`; empty DB (tables migrated, no rows) shows "Belum ada pertanyaan…" and not stub rows; missing tables still fall back to stub.
-- **Notes/Session:** `AdminQuestionsTests.test_modal_tambah_dan_edit_tersedia` currently asserts `"Section 01"` in `section_options`; it must change to the new section titles (P4-01).
+Become a thin CLI wrapper over `mining.train_weights`. Keep existing flags
+(`--activate`, `--dry-run`, `--alpha`, `--csv`, `--data-source`), add
+`--n-estimators`. The command keeps loading data from CSV and prints the same
+style of report, now including model/comparator sections. Delete the duplicated
+correlation math. Rows it creates must set `model_name="random_forest"` and
+populate `model_report`, so CLI-created versions are not mistaken for legacy
+ones.
 
 ---
 
-### Phase 3 — Portal UI
+## 4. Models and migration
 
-#### [ ] P3-01 — Update `question_modal.html`
+`apps/analysis/migrations/0005_mining_models_and_factor_settings.py`
 
-- **Description:**
-  - Section field: `name="section_code"`, `id="question-section"`, options from `section_options`, first option `value=""` labelled "Buat section baru…".
-  - **Replace** the `name="type"` benefit/cost select with:
-    - `name="question_type"` (`factor`/`symptom`, labels "Faktor Risiko" / "Gejala").
-    - `name="factor_key"` populated from `factor_options`, using `<optgroup label="Faktor">` / `<optgroup label="Gejala">`.
-  - Rework the "Judul Section" input into "Judul Section Baru (opsional)" — required by the JS only when `section_code` is empty. Keep `name="judul"`.
-  - Keep `teks`, `catatan`, `aktif`, and the 4 option rows unchanged.
-  - Update the helper text under `question_type` from "Menentukan arah normalisasi SAW" to something accurate ("Faktor masuk ke skor V; gejala masuk ke skor S").
-  - Keep `data-submit-url="{{ question_submit_url }}"` and `{% csrf_token %}`.
-- **Files:** modify `apps/core/templates/core/partials/question_modal.html`.
-- **Dependencies:** P2-04 (`section_options`, `factor_options` in context).
-- **Acceptance Criteria:** modal contains `id="question-type"`, `id="question-factor"`, no `value="benefit"`; Tailwind classes present after rebuild.
-- **Notes/Session:**
+### 4.1 `FactorSetting` (new, `apps/analysis/models.py`)
 
-#### [ ] P3-02 — Update `static/js/admin_questions.js`
+| Field | Type |
+| --- | --- |
+| `factor_key` | `SlugField(unique=True)` |
+| `criterion_type` | `CharField(choices=[("benefit","Benefit"),("cost","Cost")])` |
+| `updated_at` | `DateTimeField(auto_now=True)` |
 
-- **Description:**
-  - Remove `var TIPE = ["benefit", "cost"]`.
-  - `fillForm(q)`: set `section_code` (`q.section_code`), `question_type` (`q.tipe`), `factor_key` (`q.faktor`), `judul`, `teks`, `catatan`, `aktif`, options.
-  - `collect()`: validate `teks`; require `section_code` **or** `judul`; require `question_type` ∈ `["factor","symptom"]`; require `factor_key` non-empty; keep 0–3 integer option validation.
-  - Payload keys: `section_code`, `judul`, `teks`, `catatan`, `question_type`, `factor_key`, `aktif`, `opsi` (remove `section` and `type`).
-  - When the section select changes, if a real section is chosen, clear/disable `judul` (and vice versa) so the UI cannot send both ambiguously. Update the required-ness message accordingly.
-  - Keep POST/PATCH/DELETE flow and `X-CSRFToken`; keep the preview-mode message only for the missing-`submitUrl` case.
-  - Use `encodeURIComponent(form.dataset.questionId)` when building detail URLs.
-- **Files:** modify `static/js/admin_questions.js`.
-- **Dependencies:** P3-01, P2-02.
-- **Acceptance Criteria:** creating/editing from the browser hits `POST/PATCH /api/v1/core/questions/` and reloads with the saved row; no console errors; `benefit`/`cost` strings gone.
-- **Notes/Session:** The JS sends `bobot`; the API maps it to `QuestionOption.value`. Do not rename to `value` unless P2-01 is updated too.
+Data migration seeds the six factors:
 
-#### [ ] P3-03 — Update `admin_questions.html` table
+| factor | type |
+| --- | --- |
+| `study_hours_per_day` | benefit |
+| `academic_performance` | cost |
+| `sleep_hours` | cost |
+| `physical_activity` | cost |
+| `financial_stress` | benefit |
+| `family_expectation` | benefit |
 
-- **Description:**
-  - "Section & Judul" cell: render `{{ q.section }}` once if `q.section == q.judul`, otherwise section on line 1 and `{{ q.judul }}` line 2.
-  - Add a badge in that cell (or a new "Jenis" column): `Faktor · {{ q.faktor }}` or `Gejala · {{ q.faktor }}` based on `q.tipe`.
-  - If adding a column, update the header row, the empty-state `colspan` (currently `7`), and `min-w-[1000px]`.
-  - Keep `data-question-id="{{ q.id }}"`, the toggle button (`data-action="toggle-status"` — note: currently has no JS handler; either wire it to PATCH `aktif` in P3-02 or leave as-is and note it), and the edit/delete actions.
-- **Files:** modify `apps/core/templates/core/admin_questions.html`.
-- **Dependencies:** P2-04.
-- **Acceptance Criteria:** no duplicated section title; badge shows factor key; table renders with 5 seeded rows; empty-state colspan matches the column count.
-- **Notes/Session:** The status toggle currently does nothing in JS. Wiring it is a nice-to-have: PATCH `{aktif: !current}`. If skipped, add a `data-action` no-op note to Handoff.
+`parameters.get_factor_directions()` reads these rows, falls back to
+`scoring.FACTOR_DIRECTIONS` for anything missing, and is cached per request (no
+cross-request cache needed).
 
-#### [ ] P3-04 — Rebuild Tailwind
+### 4.2 `MiningDataset` (new)
 
-- **Description:** If needed, `npm install --no-audit --no-fund` in `theme/static_src`, then `venv\Scripts\python.exe manage.py tailwind build` from repo root. Verify new classes (e.g. `optgroup`-adjacent utility classes, badge classes) exist in `theme/static/css/dist/styles.css`.
-- **Files:** regenerate `theme/static/css/dist/styles.css`.
-- **Dependencies:** P3-01, P3-03 (classes are scanned from templates/JS).
-- **Acceptance Criteria:** build exits 0 (the Browserslist warning is harmless); `Select-String` finds the new classes; no `staticfiles/` warning at runtime that breaks pages.
-- **Notes/Session:** The build command may return exit code 1 on PowerShell solely because npm writes to stderr; confirm by checking the artifact timestamp/content, not the exit code alone.
+| Field | Type |
+| --- | --- |
+| `id` | `UUIDField(primary_key=True)` |
+| `name` | `CharField(max_length=255)` |
+| `file` | `FileField(upload_to="mining/datasets/%Y/%m/")` |
+| `original_filename` | `CharField(max_length=255)` |
+| `size_bytes` | `PositiveIntegerField` |
+| `row_count` | `PositiveIntegerField(default=0)` |
+| `columns` | `JSONField(default=list)` |
+| `profile` | `JSONField(default=dict)` |
+| `preview` | `JSONField(default=list)` |
+| `status` | `CharField` (`uploaded` / `invalid`) |
+| `uploaded_by` | `FK(User, null=True, on_delete=SET_NULL)` |
+| `created_at` | `DateTimeField(auto_now_add=True)` |
 
----
+`Meta.ordering = ["-created_at"]`.
 
-### Phase 4 — Tests
+### 4.3 `ParameterSPK` additions (no existing column changed)
 
-#### [ ] P4-01 — Update tests affected by the seed
+| Field | Type |
+| --- | --- |
+| `dataset` | `FK(MiningDataset, null=True, blank=True, on_delete=SET_NULL)` |
+| `model_name` | `CharField(max_length=50, null=True, blank=True)` — **no `"random_forest"` default** |
+| `model_report` | `JSONField(default=dict, blank=True)` |
+| `created_by` | `FK(User, null=True, on_delete=SET_NULL)` |
 
-- **Description:** With P1-01 applied, every test DB has 5 questions. Fix:
-  - `AssessmentRouteTests.test_halaman_asesmen_memakai_fallback_tanpa_data_db` — either delete all `Question`/`QuestionSection` rows first and assert the `content.SECTIONS` fallback, or rename/repurpose it to assert the seeded questions render. Keep one test that genuinely covers the empty-DB fallback.
-  - `AssessmentApiTests.test_menolak_asesmen_tanpa_bank_pertanyaan` — must `Question.objects.all().delete()` before POSTing to get 503.
-  - `AdminQuestionsTests.test_modal_tambah_dan_edit_tersedia` — assert seeded section titles instead of `"Section 01"`.
-  - `AdminQuestionsTests.test_dropdown_tipe_kriteria_tersedia` — replace with assertions for `id="question-type"`, `value="factor"`, `value="symptom"`, and no `value="benefit"`.
-  - `test_pagination_halaman_kedua` — with exactly 5 seeded rows and `PAGE_SIZE=5`, page 2 is empty but still 200; if more rows are added in tests, adjust.
-- **Files:** modify `apps/core/tests.py`.
-- **Dependencies:** P1-01, P2-04, P3-01.
-- **Acceptance Criteria:** `manage.py test apps.core apps.analysis` green.
-- **Notes/Session:**
+`save()` already deactivates sibling rows when `is_active=True`; keep that.
 
-#### [ ] P4-02 — Add question CRUD API tests
+`model_name` must not default to `"random_forest"`: `AddField` copies a default
+onto every existing row, which would relabel Pearson-era versions as RF. It is
+nullable, the migration explicitly labels existing rows, and the training
+service sets `model_name="random_forest"` on new rows.
 
-- **Description:** New `QuestionApiTests(TestCase)` in `apps/core/tests.py`:
-  - `test_staff_bisa_membuat_pertanyaan_dan_section_baru` — POST with `section_code=""`, `judul="Bagian Baru"` → 201; section auto-created with slug code; 4 options persisted.
-  - `test_staff_bisa_mengubah_opsi` — PATCH existing `q01` with changed labels/values → 200; DB reflects changes; option row count stable (no duplicates).
-  - `test_staff_bisa_menghapus_pertanyaan` — DELETE `q05` → 204; question + options gone.
-  - `test_non_staff_ditolak` — force_login non-staff → 403 for POST/PATCH/DELETE.
-  - `test_anonim_ditolak` — no login → 403 (DRF `IsAdminUser` returns 403 for anonymous with session auth; assert 401/403 explicitly).
-  - `test_factor_key_tidak_valid_ditolak` — `factor_key="bukan_faktor"` → 400 with a message naming `factor_key`.
-  - `test_opsi_tidak_lengkap_ditolak` — missing `D` → 400.
-  - `test_tabel_kosong_menampilkan_empty_state` — delete all questions, GET portal page, assert empty-state text and that stub text ("Latensi Tidur (stub)"/"Section 02") is absent, while `DatabaseError` mocked still yields stub.
-- **Files:** modify `apps/core/tests.py`.
-- **Dependencies:** P2-01, P2-02, P3-02.
-- **Acceptance Criteria:** all new tests pass; no test relies on ordering side effects.
-- **Notes/Session:** Use `self.client.post(url, data=json.dumps(payload), content_type="application/json")`.
+### 4.4 Legacy `ParameterSPK` compatibility
 
-#### [ ] P4-03 — Run all suites + checks
+Old rows are **not** structurally incompatible. Both generations store
+`weights_data` / `weights_expert` / `weights_final` on the same six keys, and
+SAW consumes only `weights_final`. What differs is provenance and report shape:
 
-- **Description:**
-  ```powershell
-  venv\Scripts\python.exe manage.py check
-  $env:DATABASE_URL="sqlite:///:memory:"
-  venv\Scripts\python.exe manage.py test apps.core apps.analysis
-  venv\Scripts\python.exe manage.py makemigrations --check --dry-run
-  venv\Scripts\python.exe -m pytest apps/analysis/tests -q
-  ```
-  Do **not** run bare `pytest`. Do not treat the known `apps.projects.tests` baseline failures as regressions.
-- **Files:** none.
-- **Dependencies:** P4-01, P4-02, P3-04.
-- **Acceptance Criteria:** all green; `makemigrations --check` reports no changes.
-- **Notes/Session:**
+| | Old rows (Pearson era) | New rows (RF) |
+| --- | --- | --- |
+| `weights_data` source | `abs(Pearson r)` normalized | RF feature importances |
+| `validation_metrics` | flat (`spearman_correlation`, `status`, `n_used`, `source`, maybe `pearson_v_anxiety`) | nested (`random_forest`/`ols` metrics, Spearman + p, sensitivity) |
+| `model_report` | absent (`{}`) | full importance/comparator report |
+| Numeric comparability | none (different estimator) | baseline going forward |
 
----
+Rules:
 
-### Phase 5 — Docs, Remote Verification, Optional Admin
-
-#### [ ] P5-01 — Document the new endpoint in `docs/CONTRACT.md`
-
-- **Description:** Add a short §3.4 "Question bank (assessment config)" with:
-  - `GET|POST /api/v1/core/questions/`, `PATCH|DELETE /api/v1/core/questions/{code}/`.
-  - Auth: `IsAdminUser` (staff).
-  - Request/response shape from P2-01.
-  - A note that question **codes** (slugs like `q01`) are the API keys, deliberately not UUIDs, because they are stable human-readable identifiers in the assessment payload.
-  - A note that `factor_key`/`question_type` determine SAW mapping and must stay aligned with `saw.RISK_FACTORS`/`SYMPTOMS`.
-  - Ask for cross-owner sign-off per the doc header (the change is additive).
-- **Files:** modify `docs/CONTRACT.md`.
-- **Dependencies:** P2-01.
-- **Acceptance Criteria:** doc matches the implemented shapes exactly; no stale claims about missing endpoints.
-- **Notes/Session:**
-
-#### [ ] P5-02 — End-to-end verification against the configured DB
-
-- **Description:** With `.env` (Supabase) active:
-  1. `manage.py showmigrations core` → both applied.
-  2. `manage.py shell -c` count questions/options.
-  3. GET `/assessment/` with a `Client` → 200, response contains the 5 seeded question texts and real option labels, and **not** "Pertanyaan placeholder".
-  4. Log in as a staff user, GET `/portal/admin/pertanyaan/` → `data-submit-url="/api/v1/core/questions/"`.
-  5. POST a new question via the API, GET `/assessment/` → new question appears; PATCH it → text updates; DELETE it → disappears.
-  6. POST one full set of answers to `/api/v1/analysis/assess/` → 200 with `run_id`; GET `/result/<id>/` → 200; GET the public result JSON → 200 with `category_label`.
-  7. Confirm the answer for a question whose `factor_key` was edited drives the expected key in `factor_scores`.
-- **Files:** none.
-- **Dependencies:** P1-02, P4-03.
-- **Acceptance Criteria:** every step passes; capture the exact commands/output in the Progress Log.
-- **Notes/Session:** Clean up test-created rows (delete the ad-hoc question, clear `django_session` if using a shell `Client`).
-
-#### [ ] P5-03 — (Optional) Register core models in Django admin
-
-- **Description:** Create `apps/core/admin.py`: `QuestionSectionAdmin` with `QuestionInline` (and `QuestionOptionInline` nested via a second inline isn't supported natively — use a `QuestionOptionInline` on `QuestionAdmin` instead). Set `list_display`, `list_filter`, `search_fields`, `list_editable` for `order`/`is_active`. This gives superusers a fallback at `/admin/core/question/`.
-- **Files:** create `apps/core/admin.py`.
-- **Dependencies:** P1-01.
-- **Acceptance Criteria:** `/admin/core/question/` loads; editing an option there changes `/assessment/`.
-- **Notes/Session:** Optional — skip if time-constrained; the portal is the primary surface.
+1. **Keep history untouched.** No data migration or RF re-derivation rewrites
+   old `weights_data` / `weights_final` / `method`; the only permitted change is
+   an explicit, logged expert-weight edit (§4.4 rule 5). A version ID must always
+   mean one thing.
+2. **Label, don't guess.**
+   - Data migration sets `model_name="legacy"` on every row that already exists,
+     preserving `method` (`hybrid_correlation`, `hybrid_fallback`,
+     `expert_only`) as the sub-reason.
+   - `serialize_parameter()` returns `model_name` and a derived
+     `is_legacy = not model_report or model_name != "random_forest"`.
+3. **Harden the loader.** `parameters.get_active_parameters()` validates
+   `weights_final`: exactly `saw.RISK_FACTORS`, finite numbers, all `>= 0`,
+   sum `> 0`. On failure it returns `EXPERT_WEIGHTS` with an
+   `INVALID_ACTIVE_PARAMS` warning and logs the version — never a 500, never a
+   silent zero-weight factor. The validated `model_name` / `is_legacy` flags are
+   included in the cached result for the admin page.
+4. **Render both report shapes.** The admin page branches on `is_legacy`
+   (see §6.2). Legacy rows never show zero-filled RF importance bars.
+5. **Expert weights stay editable on legacy rows.** The blend formula is
+   unchanged, so `recompute_final_weights(stored weights_data, new expert
+   weights, stored alpha)` remains valid. The row keeps its legacy label and
+   appends the same `config["expert_edit_log"]` entry.
+6. **Cutover is explicit and reversible.** Deploying activates nothing: the
+   currently active version keeps scoring students. The first RF version is
+   created inactive. Rollback is re-activating a previous version, which still
+   exists with its original fields.
+7. **Document the cutoff.** `CHANGELOG.md` and `docs/CONTRACT.md` state that
+   versions created before the first RF version are valid for scoring but not
+   comparable for reporting, because `weights_data` came from Pearson
+   correlation.
 
 ---
 
-## Current Focus
+## 5. API
 
-**`P0-01` → `P1-01`.**
+New module `apps/analysis/api_mining.py`, wired in `apps/analysis/api_urls.py`.
+All views use `IsAdminUser`.
 
-Start by running the baseline commands in Resume Instructions step 2 and confirming the uncommitted route fixes are intact. Then write `apps/core/migrations/0002_seed_questions.py` using `tests_tmp/seed_core.py` as the literal data source, with section titles from the admin stub. Do not start the API/UI until the seed migrates cleanly on a fresh SQLite DB and twice in a row without duplicating rows.
+Note: patterns are added **without** the `analysis/` prefix so the paths are
+`/api/v1/analysis/mining/...` — the existing `analysis/analysis/runs/...`
+double prefix is not extended.
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| `GET` | `/api/v1/analysis/mining/datasets/` | list, newest first (`count`/`results`, matching `apps.core` API style) |
+| `POST` | `/api/v1/analysis/mining/datasets/` | multipart `file` + optional `name`. `.csv` only, 10 MB cap, UTF-8/BOM, UUID storage name. Runs `preprocessing.read_csv` + `profile_frame`, saves `MiningDataset`, returns serialized row |
+| `GET` | `/api/v1/analysis/mining/datasets/<uuid>/` | detail incl. `profile` + `preview` |
+| `DELETE` | `/api/v1/analysis/mining/datasets/<uuid>/` | delete row + file |
+| `POST` | `/api/v1/analysis/mining/datasets/<uuid>/train/` | body `{alpha?, n_estimators?}`. Loads file, calls `mining.train_weights`, creates **inactive** `ParameterSPK` with `model_name="random_forest"`, `model_report`, `weights_*`, `validation_metrics`, `warnings`, `dataset`, `created_by`. Returns serialized parameter |
+| `PATCH` | `/api/v1/analysis/mining/parameters/<uuid>/expert-weights/` | body `{weights: {factor: float}}`. Validates exactly the six keys, all `>= 0`, sum `> 0`. Recomputes `weights_final` via `recompute_final_weights`, appends `{at, by, before, after}` to `config["expert_edit_log"]`, saves. Works for RF **and** legacy rows (the blend formula is identical); `model_name` is never changed by this endpoint. Returns updated parameter |
+| `POST` | `/api/v1/analysis/mining/parameters/<uuid>/activate/` | sets `is_active=True` (model handles deactivation), invalidates `parameters` cache, returns serialized row. Activating a legacy row is allowed (rollback path); the confirmation lives in the UI |
+
+Shared serializer: `serialize_parameter(param)` returns version, timestamps,
+`model_name`, `is_legacy`, method, alpha, n, weights, metrics, comparisons,
+warnings, `is_active`, `dataset` summary — used by both the API and the page
+view. `is_legacy` is derived (`not model_report or model_name !=
+"random_forest"`), never stored separately. For legacy rows the serializer
+returns the flat `validation_metrics` as-is and an empty `model_report`, so the
+UI can render them without inventing RF numbers.
+
+Errors are returned as `{"detail": "..."}` with 400 (bad input) / 404 / 500
+(unexpected), never leaking stack traces.
+
+### Cost/benefit endpoint
+
+`apps/core/api_urls.py`:
+
+```
+PATCH /api/v1/core/factors/<slug:factor_key>/
+```
+
+`apps/core/api_views.py`: `FactorSettingView(APIView)` with `IsAdminUser`,
+accepts `{criterion_type: "benefit"|"cost"}`, validates against
+`saw.RISK_FACTORS`, `update_or_create`s the `FactorSetting`, returns
+`{factor_key, criterion_type}`. Unknown factor → 404, invalid type → 400.
 
 ---
 
-## Progress Log
+## 6. Admin page `/portal/admin/data-mining/`
 
-- `[2026-10-28 15:30] [Planning session]` — Diagnosed why the portal questions are still placeholders: `core.0001_initial` unapplied on Supabase, no question CRUD endpoint / `QUESTION_SUBMIT_URL`, modal fields don't match `Question` (no `factor_key`/`question_type`), no `apps/core/admin.py`. User chose "wire portal admin + seed" and "factor/symptom + factor_key". Plan created.
-- `[2026-10-28 15:30] [Planning session]` — (Prior session, uncommitted) Fixed assessment routes: DB-missing fallback, `Prefetch`, per-question options, `ensure_csrf_cookie`, public result endpoint, CSRF header in `assessment.js`, hardened assess API. Tests: 33 `apps.core` + 12 `pytest`.
-- `[2026-10-28 15:32] [Build session]` — Moved the plan from the Plan-mode location to `docs/plans/IMPL_PLAN.md` (now the canonical copy). No code changed; all tasks remain TODO.
+### 6.1 View
+
+- `apps/core/urls.py`: `path("portal/admin/data-mining/", views.admin_data_mining, name="admin_data_mining")`.
+- `apps/core/views.py`: `admin_data_mining`, decorated with
+  `@ensure_csrf_cookie` and `@user_passes_test(_is_admin, login_url="core:admin_login")`.
+- Context:
+  - `datasets` — newest 20 with row/column counts and status
+  - `selected_dataset` — `?dataset=<uuid>` else newest; `None` → empty state
+  - `param_versions` — newest 10 `ParameterSPK`, each serialized with
+    `model_name` / `is_legacy` for the version selector
+  - `selected_param` — `?param=<uuid>` else active else newest; serialized
+  - `factor_settings` — six rows keyed by factor
+  - `expert_weights` — from selected param else `EXPERT_WEIGHTS`
+  - `mining_urls` — upload/list/train/weights/activate URLs for JS
+  - `factor_url_template` — `/api/v1/core/factors/` base for the chip
+  - `today_label` — required by `portal_base.html` header
+
+### 6.2 Template
+
+`apps/core/templates/core/admin_data_mining.html`, extends `portal_base.html`.
+Reuses the existing classes exactly:
+
+- Header: `relative overflow-hidden rounded-3xl border border-brand-100 bg-surface p-8 shadow-soft` + blur circle.
+- Cards: `mt-6 rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft`.
+- Section title: dot + `text-lg font-bold text-brand-700`.
+- Primary button: `rounded-full bg-brand-300 px-5 py-2.5 text-sm font-bold text-brand-900 shadow-soft`.
+- Secondary: `rounded-full border border-brand-300/70 bg-white ...`.
+- Tables: `w-full text-left text-sm`, `thead.bg-brand-100 ...`, `divide-y divide-brand-100`.
+- Inputs: `rounded-xl border border-brand-300/60 bg-white px-4 py-3 ...`.
+
+Four numbered step cards:
+
+1. **Unggah Dataset** — drag/drop zone + file input, dataset table with
+   select/delete. Client-side check: `.csv`, ≤ 10 MB, non-empty.
+2. **Pratinjau Data** — only when a dataset is selected. Stat chips (rows,
+   duplicates, missing, out-of-range), a "Preprocessing: validasi dasar" badge,
+   warnings list, and a scrollable first-50-rows table. Empty state otherwise.
+3. **Latih Model** — α selector (`auto` / `0` / `0.3` / `0.5`), estimator count,
+   "Latih Model" button; server-rendered results for `selected_param` so a reload
+   keeps them: version/method/n/α chips, RF importance bars, comparator table
+   (Pearson vs OLS), metrics table (RF vs OLS, Spearman, sensitivity), warnings,
+   then "Aktifkan" (hidden if already active).
+   - Branch on `selected_param.is_legacy`:
+     - **RF** → as above.
+     - **Legacy** → `Versi lama (Pearson)` badge, method/α/n chips, the stored
+       flat `validation_metrics`, and a note that RF metrics do not apply. No
+       importance bars and no zero-filled comparison table.
+   - Version selector labels each option `RF` or `Legacy`, and the "Aktifkan"
+     button on a legacy row opens a confirmation (`Bobot versi ini bukan dari
+     Random Forest. Tetap aktifkan?`).
+4. **Bobot Pakar** — six number inputs, live sum indicator, "Hitung Ulang",
+   resulting `data / expert / final` table, version selector. Works for RF and
+   legacy versions; the header badge keeps showing which one is being edited
+   after a successful recompute.
+
+Importance bars use native `<progress value=".." max="1" class="h-2 w-full accent-brand-700">`
+— no inline CSS and no dynamic Tailwind widths.
+
+### 6.3 JavaScript
+
+`static/js/admin_data_mining.js` — plain IIFE with the same conventions as
+`admin_questions.js`:
+
+- read bootstrap JSON from `{{ ...|json_script:"mining-data" }}`
+- `fetch` helpers with `X-CSRFToken`, `credentials: "same-origin"`, disable
+  buttons while pending
+- upload via `FormData`, render preview/stat chips/results with `textContent`
+  and `document.createElement` (no `innerHTML` for server data)
+- tailwind classes written as full literals (the config scans `static/js`)
+- render results from the `is_legacy` flag: never synthesize RF importances or
+  metrics for a legacy row; show the stored values only
+- no jQuery requirement (portal loads it, but this script does not need it)
+
+### 6.4 Sidebar
+
+`templates/portal_base.html`: add a "Data Mining" entry between "Manajemen
+Pertanyaan" and "Feedback User", same markup/highlight logic keyed on
+`current == 'admin_data_mining'`.
 
 ---
 
-## Blockers & Risks
+## 7. Cost/benefit chip in Manajemen Pertanyaan
 
-| # | Risk | Impact | Mitigation |
-|---|---|---|---|
-| R1 | **Supabase migrate fails** because `core_*` tables already exist without a migration record, or network/credentials are unavailable. | Placeholders persist; E2E blocked. | `showmigrations core` first; use `migrate core --fake-initial` if tables exist. If unreachable, mark P1-02/P5-02 `[!]` and continue local work. **Never** run bare `migrate` (fails in `analysis.0002`). |
-| R2 | **Seed migration is irreversible in practice** if admins have edited seeded rows and the reverse runs. | Data loss on `migrate core zero`. | Reverse deletes only `section_01..05`; documented. Do not run `zero` in production. |
-| R3 | **Contract drift:** new `/api/v1/core/` endpoint + code-keyed IDs are not in `docs/CONTRACT.md`. | Team integration breakage / sign-off friction. | P5-01; additive change; flag in PR. |
-| R4 | **Scoring damping:** option values are 0–3 while `scoring` expects raw ranges (`sleep_hours` 0–12, `academic_performance` 0–100, `anxiety_score` 0–21, etc.). | V/S magnitudes cluster low; categories may skew to low risk even for bad answers. | Out of scope here. Flag explicitly in Handoff Notes and the PR; propose a follow-up (either option `value` carries the raw unit, or `criterion_ranges`/`SYMPTOM_SCALES` are recalibrated). |
-| R5 | **`question_type`/`factor_key` mismatch** silently produces wrong SAW inputs. | Results look plausible but aren't. | Server-side validation against `saw.RISK_FACTORS`/`SYMPTOMS`; test for invalid keys; badge in the table so admins can see the mapping. |
-| R6 | **Option upsert can leave stale options** if the UI ever sends fewer than 4. | Assessment shows deleted choices. | Enforce exactly A–D in the API; P4-02 test for missing option. |
-| R7 | **Status toggle in the table has no JS handler** (pre-existing). | Toggle looks interactive but does nothing. | Optional: PATCH `{aktif}` in P3-02, or note it as a known gap. |
-| R8 | **`PAGE_SIZE=5` + exactly 5 seeded rows** makes the portal table look broken (page 2 empty). | Minor UX confusion in tests/manual checks. | Acceptable; add a note or bump `PAGE_SIZE` if the admin adds many questions. |
+### 7.1 Template
+
+- `admin_questions.html`
+  - Header `Status` → `Kriteria`.
+  - Replace the switch block with a `data-action="toggle-criterion"` switch:
+    same track/knob classes, `bg-brand-700` for cost, `bg-brand-100 ring-1
+    ring-brand-300` for benefit (or the inverse — pick one and keep labels
+    adjacent so color is not the only signal).
+  - Label under the switch: `Benefit` / `Cost`.
+  - `question_type == "symptom"` rows: static badge `Gejala`, no switch.
+  - Column header tooltip/hint: applies to every question with the same factor.
+- `partials/question_modal.html`
+  - Remove the "Status Publikasi" fieldset entirely.
+  - Add a "Kriteria" select (`benefit`/`cost`) bound to the factor, disabled and
+    showing "Tidak berlaku (gejala)" when `question_type == symptom`.
+  - Keep the 3-column grid intact (reuse the freed cell for Kriteria).
+
+### 7.2 View / API
+
+- `admin_questions` context: add `factor_settings` keyed by `factor_key`.
+- `_question_to_dict`: add `"criterion_type"` (from `FactorSetting`, `None` for
+  symptoms) and keep `"faktor"`/`"factor_key"`.
+- `_create_or_update_question`:
+  - validate `criterion_type` when present (`benefit`/`cost`);
+  - on **create**, force `is_active=True` regardless of payload;
+  - on **edit**, keep the current value unless `aktif` is explicitly sent.
+- `_question_to_dict` already returns `aktif`; keep it for compatibility.
+
+### 7.3 JS
+
+- `admin_questions.js`
+  - drop the `toggle-status` branch and the `aktif` radios from `collect()`;
+  - new branch: `toggle-criterion` → PATCH
+    `/api/v1/core/factors/<factor_key>/` with the next type, optimistically
+    update every switch in rows sharing the same `factor_key`, roll back and
+    show an error message on failure;
+  - create payload omits `aktif` (server forces true); edit payload preserves
+    the row's existing value.
+- `questions-data` JSON gains `criterion_type` and `factor_key`.
+
+### 7.4 Scoring integration
+
+- `parameters.get_factor_directions() -> dict[str, str]`.
+- `scoring.compute_saw_score(..., directions=None)`: when omitted, load from
+  `get_factor_directions()`; build criteria types from it; fall back to
+  `FACTOR_DIRECTIONS` for any missing key.
+- `scoring.assess_student` passes nothing (default loader) so assessment results
+  follow the toggle. Pure tests pass `directions` explicitly.
+- No caching of the direction map across requests — one small query per scoring
+  call is acceptable; avoid stale directions after a chip change.
 
 ---
 
-## Testing Plan
+## 8. Tests
 
-**Automated**
-- `apps/core/tests.py` (Django `TestCase`):
-  - Existing route tests adapted to the seed (P4-01).
-  - New CRUD/validation/403 tests (P4-02).
-  - Fallback vs empty-state test with `mock.patch.object(QuestionSection.objects, "filter", side_effect=DatabaseError(...))`.
-- `apps/analysis/tests` (`pytest`, pure SAW/insights) — must stay 12 passed; no changes expected.
-- `apps/projects/tests` — known baseline: 3 failures + 1 error, unrelated. Do not "fix" as part of this work.
+Run with a local database override (see §10). Baseline: 3 failures + 1 error in
+`apps.projects.tests` are pre-existing and must not be attributed to this work.
 
-**Manual**
-- Portal: create → edit → toggle → delete, with page reload after each.
-- Public: `/assessment/` renders DB rows; answering + submit redirects to `/result/<id>/`; result page shows V/S/category/recommendations.
-- Cross-check: change `factor_key` of `q01` from `sleep_hours` to `physical_activity`, submit answers, confirm `factor_scores` key changes.
+### 8.1 `apps/analysis/tests/test_mining.py` (pytest, pure)
 
-**Commands**
+- weights sum to 1, keys exactly `saw.RISK_FACTORS`
+- synthetic 150-row frame where `financial_stress` and `sleep_hours` dominate →
+  they get the top two importances/weights
+- α rules: n=20 → 0.0, n=60 → 0.3, n=150 → 0.5; explicit α wins
+- determinism: two calls → identical `weights_final`
+- direction conflict: invert a feature's relationship → `DIRECTION_CONFLICT`
+  warning + halved importance
+- degenerate target → `INSUFFICIENT_SIGNAL` + expert fallback
+- `recompute_final_weights` matches training output and is idempotent
+- profile: missing/out-of-range counts and preview capped at 50 rows
+
+### 8.2 `apps/analysis/tests/test_mining_api.py` (Django `TestCase`)
+
+- anonymous/non-staff → 401/403 (DRF `IsAdminUser`)
+- upload rejects non-CSV, oversized, empty files; accepts BOM CSV
+- upload stores profile + preview and returns counts
+- train creates exactly one inactive `ParameterSPK`, sets `dataset` and
+  `model_report`, leaves the previous active version untouched
+- expert-weights PATCH: rejects wrong keys/negative values, recomputes and
+  renormalizes, appends one edit-log entry
+- activate: exactly one active row, cache invalidated
+- delete removes the stored file
+
+### 8.3 `apps/core/tests.py` additions
+
+- `test_kriteria_chip_per_faktor`: two questions share `sleep_hours`, PATCH the
+  factor, both rows render the new type
+- `test_pertanyaan_baru_selalu_aktif`: POST with `aktif=false` still creates
+  `is_active=True`
+- `test_symptom_tanpa_chip`: symptom row shows the static badge
+- page access control for `admin_data_mining` (guest → login redirect)
+
+### 8.4 Legacy compatibility (`apps/analysis/tests/test_legacy_parameters.py`)
+
+- a row with `model_report={}`, `model_name=None` still loads through
+  `get_active_parameters()`, scores through `scoring.assess_student()` exactly
+  as before, and serializes as `is_legacy=True`
+- the data migration labels pre-existing rows `legacy` and leaves their
+  `weights_data` / `weights_final` / `method` untouched
+- malformed `weights_final` (missing factor, negative, all zero, non-numeric)
+  → expert fallback + `INVALID_ACTIVE_PARAMS`, no exception
+- expert-weights PATCH on a legacy row uses its stored `weights_data` + `alpha`,
+  renormalizes, appends one edit-log entry, and keeps `is_legacy=True`
+- activating an RF version deactivates the legacy row but does not modify any of
+  its fields; re-activating the legacy row restores the previous scoring output
+
+---
+
+## 9. Docs
+
+- `CHANGELOG.md`: primary model switch to Random Forest, Pearson/OLS now
+  report-only, `weights_final` values change, existing versions not comparable,
+  cost/benefit moves to `FactorSetting`, new endpoints, new admin page. State the
+  cutoff explicitly: versions before the first RF version are valid for scoring
+  but not comparable for reporting, because `weights_data` came from Pearson
+  correlation.
+- `docs/CONTRACT.md`: add the new API surface and the `FactorSetting` ownership
+  note (`/api/v1/core/factors/<factor>/` and `/api/v1/analysis/mining/...`), plus
+  the `model_name` / `is_legacy` rule and `INVALID_ACTIVE_PARAMS` fallback.
+- `apps/analysis/README.md`: update the module map (`preprocessing.py`,
+  `mining.py`), the `train_spk` flags, and the report shape.
+- `docs/audit_saw.md`: mark the weighting item as resolved by RF; keep the
+  `map_answers` duplicate-factor note open.
+
+---
+
+## 10. Verification
+
 ```powershell
-venv\Scripts\python.exe manage.py check
 $env:DATABASE_URL="sqlite:///:memory:"
-venv\Scripts\python.exe manage.py test apps.core apps.analysis
-venv\Scripts\python.exe manage.py makemigrations --check --dry-run
-venv\Scripts\python.exe -m pytest apps/analysis/tests -q
+venv\Scripts\python.exe manage.py check
+venv\Scripts\python.exe manage.py migrate
+venv\Scripts\python.exe -m pytest -q
+venv\Scripts\python.exe manage.py test apps.core.tests apps.analysis
 venv\Scripts\python.exe manage.py tailwind build
 ```
 
+Manual pass:
+
+1. `/portal/admin/data-mining/` as staff: upload a CSV → chips + preview appear.
+2. Train → inactive version with importances/comparators/metrics.
+3. Edit expert weights → final weights change, sum stays 1.
+4. Activate → `/assessment/` uses the new weights.
+5. `/portal/admin/pertanyaan/`: toggle cost/benefit on a shared factor → all
+   rows update; add a question without a status control → active; assessment
+   score direction changes accordingly.
+6. Non-staff users get redirected/403 on every new endpoint.
+7. With a legacy version active, reload `/portal/admin/data-mining/`: it renders
+   as `Legacy`, shows stored metrics only, and still scores `/assessment/` before
+   any RF version is activated. Activate the RF version → legacy row deactivates
+   but its fields are unchanged; re-activate legacy → previous scores return.
+
+Note: `.env` points `DATABASE_URL` at Supabase and `analysis.0002` fails on a
+fresh PostgreSQL/Supabase database (`bigint` → `uuid`). Use SQLite for local
+verification; migrations on the existing remote DB are a separate deploy step.
+
 ---
 
-## Verification Checklist
+## 11. Risks / notes
 
-- [ ] `core.0001_initial` and `core.0002_seed_questions` applied on Supabase (`showmigrations core`).
-- [ ] 5 seeded questions with 4 options each exist in the DB; `factor_key` and `question_type` populated.
-- [ ] `/assessment/` shows seeded text/labels, not `Section Card 1` / `Pertanyaan placeholder`.
-- [ ] `/portal/admin/pertanyaan/` emits `data-submit-url="/api/v1/core/questions/"` and lists the seeded rows.
-- [ ] Create/edit/delete from the portal persists (verified by reload and by querying the DB).
-- [ ] Non-staff → 403 on all question API methods; anonymous → 403/401.
-- [ ] Invalid `factor_key` / incomplete options → 400 with a field-level error.
-- [ ] Empty question table → portal empty state (not stub); missing table → stub fallback.
-- [ ] Full assess → result flow still 200 end-to-end.
-- [ ] `manage.py check`, `makemigrations --check`, Django suite, `pytest apps/analysis/tests` all green.
-- [ ] Tailwind artifact regenerated and contains new classes.
-- [ ] `docs/CONTRACT.md` updated and called out for sign-off.
-- [ ] No new files under `tests_tmp/` or `scripts/` are needed; do not commit scratch scripts.
+1. **Duplicate factor answers.** `apps/analysis/views.py:135` does
+   `factors[key] = number`; the seeded `q01`–`q03` all map to `sleep_hours`, so
+   only the last answer survives. This is a pre-existing scoring bug. It becomes
+   more visible once direction is configurable. Recommend a separate change
+   (aggregate by mean or sum) because fixing it changes assessment scores.
+2. **CSV schema drift.** Training requires the six factors + `anxiety_score`.
+   Missing target → 400 with a clear message; extra columns are reported but
+   ignored.
+3. **Small samples.** Under 30 valid rows the pipeline still saves expert-only
+   weights with `INSUFFICIENT_DATA`; the UI must not pretend a model was trained.
+4. **Synchronous training.** A very large CSV can tie up a worker. The 10 MB cap
+   and `n_estimators` limit bound this; moving to Celery is a later change.
+5. **Media settings.** `MEDIA_URL = "media/"` has no leading slash. The admin
+   page never links to raw media (previews come from JSON), so no change needed.
+6. **Contract sign-off.** New endpoints and the changed `train_spk` output touch
+   `docs/CONTRACT.md`; cross-owner sign-off is required by that document.
+7. **Legacy mislabeling.** Adding `model_name` with a `"random_forest"` default
+   would retroactively claim every old version is an RF result. The field is
+   nullable and the data migration labels old rows `legacy`; `is_legacy` is
+   derived, never stored. Without this, the report is silently wrong.
+8. **Loader trusts its input.** `get_active_parameters()` currently accepts any
+   `weights_final` and `scoring` silently uses `0.0` for missing factors. The
+   validation added in §4.4 is required before old rows and hand-edited rows can
+   be considered safe.
+9. **No pre-activation comparison.** Deferred by decision. The admin sees only
+   the candidate's training metrics, not how today's student categories would
+   change. Rollback exists but is reactive; document this limitation.
 
 ---
 
-## Handoff Notes
+## 12. Suggested order
 
-- **What was already fixed (do not redo):** assessment/result routes. `/assessment/` no longer 500s without migrations; `/result/<id>/` consumes `/api/v1/analysis/results/public/<id>/`; assess API returns 503 for an empty bank and 400 for bad answers; `assessment.js` sends `X-CSRFToken`. These changes are uncommitted on `dev`.
-- **Root cause of "still placeholders":** the DB has no `core_*` tables, and the admin form is a preview shell. Seeding alone fixes the display; the API work is what makes edits persist.
-- **Two placeholder sources must not be conflated:** `apps/core/content.py::SECTIONS` (public `/assessment/`) vs `apps/core/question_data.py::_QUESTIONS_STUB` (portal table). They intentionally differ and both are fallback-only.
-- **Evidence from planning session:** rendering `/portal/admin/pertanyaan/` against the seeded `test_local.db` showed real "Durasi Tidur" rows but `data-submit-url=""`; `admin_questions.js:170`/`:224` are the preview-mode short-circuits.
-- **Do not modify SAW services** (`apps/analysis/services/saw.py`, `scoring.py`, `decision.py`, `parameters.py`) except imports of constants (`RISK_FACTORS`, `SYMPTOMS`). Contract §1 says the DSS owner owns them.
-- **`test_local.db` is tracked in git** and is modified by shell-based manual checks. Run `git checkout -- test_local.db` after manual checks unless you intend to commit it (the last session restored it).
-- **NPM/Tailwind:** `npm install` was run in `theme/static_src` last session; `node_modules` is untracked. If it's missing, reinstall before building.
-- **`AGENTS.md` is gitignored** but exists locally; follow its environment rules.
-- **If you need to stop:** update this file (task checkboxes, Progress Log, Current Focus) before ending the session. This file at `docs/plans/IMPL_PLAN.md` is the single, canonical copy — do not fork it into another location.
+1. Models + migration (`FactorSetting`, `MiningDataset`, `ParameterSPK` fields)
+   and the legacy data migration — `model_name` nullable, existing rows labelled
+   `legacy` before anything else reads it.
+2. `parameters.get_active_parameters()` validation + legacy serialization +
+   `test_legacy_parameters.py`.
+3. `preprocessing.py` + `mining.py` + unit tests (pure, fast feedback).
+4. Refactor `train_spk` to the service.
+5. Mining API endpoints + API tests.
+6. Admin page view/template/JS/sidebar + Tailwind build.
+7. Cost/benefit chip (template, API, JS, scoring wiring) + core tests.
+8. Docs + full verification pass.
+
+---
+
+## 13. Acceptance criteria
+
+- [ ] `train_spk` and the admin page produce identical weights for the same CSV.
+- [ ] `weights_data` comes from Random Forest importances; Pearson and OLS appear
+      only in the report.
+- [ ] Two training runs on the same file yield identical `weights_final`.
+- [ ] Every weight set sums to 1.0 (`±1e-9`) and contains exactly the six factors.
+- [ ] Upload → preview → train → edit expert weights → activate works end to end
+      in the browser without a page reload losing results.
+- [ ] Only one `ParameterSPK` is active after activation.
+- [ ] Changing a factor's cost/benefit updates every question row with that
+      factor and changes the SAW direction used by `/assessment/`.
+- [ ] Newly created questions are always `is_active=True`; the modal has no
+      status control.
+- [ ] Pre-existing versions are labelled `legacy`, never `random_forest`, and
+      keep their original `weights_data` / `weights_final` / `method` values.
+- [ ] A legacy version remains activatable and scores identically to before the
+      change; activating an RF version modifies none of its fields.
+- [ ] Malformed `weights_final` falls back to expert weights with
+      `INVALID_ACTIVE_PARAMS`, never a 500 or a zero-weight factor.
+- [ ] The admin page renders legacy rows with their stored metrics only, and
+      expert-weight edits on those rows keep `is_legacy=True`.
+- [ ] No new raw CSS; all new markup uses existing Tailwind tokens; sidebar and
+      page match the current portal style in light and dark themes.

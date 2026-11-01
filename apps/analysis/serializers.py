@@ -56,3 +56,16 @@ class AnalysisRunSerializer(serializers.ModelSerializer):
             "finished_at",
         ]
         read_only_fields = fields
+
+
+class AnalysisRunResultsSerializer(serializers.Serializer):
+    """Response shape of GET .../analysis/runs/{id}/results/.
+
+    Exists mainly so the endpoint appears in `/api/schema/` with the real
+    payload shape instead of being dropped (RetrieveAPIView has no default
+    serializer for the custom `retrieve` override).
+    """
+
+    run_id = serializers.UUIDField()
+    generated_at = serializers.DateTimeField()
+    ranking = serializers.ListField(child=serializers.DictField())

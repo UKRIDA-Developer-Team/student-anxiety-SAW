@@ -36,6 +36,25 @@ ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.
 
 CSRF_TRUSTED_ORIGINS = env.list("DJANGO_CSRF_TRUSTED_ORIGINS", default=[])
 
+# Managed hosts (Render, Heroku, Fly, ...) terminate TLS at their proxy and
+# forward the original scheme here. Without this Django treats every request
+# as plain HTTP behind the proxy, which breaks request.is_secure(), secure
+# redirects and HTTPS origin checks.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+if not DEBUG:
+    # Opt out with DJANGO_SECURE_SSL_REDIRECT=False when the app is genuinely
+    # served over plain HTTP (e.g. an internal demo host).
+    SECURE_SSL_REDIRECT = env.bool("DJANGO_SECURE_SSL_REDIRECT", default=True)
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_HTTPONLY = True
+    # HSTS stays opt-in: a wrong value is hard to undo for repeat visitors.
+    SECURE_HSTS_SECONDS = env.int("DJANGO_SECURE_HSTS_SECONDS", default=0)
+    if SECURE_HSTS_SECONDS:
+        SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+        SECURE_HSTS_PRELOAD = True
+
 
 # -----------------------------------------------------------------------
 # Applications
@@ -158,6 +177,12 @@ STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STORAGES = {
+    # Django drops its built-in defaults when STORAGES is assigned, so the
+    # "default" alias has to be declared explicitly. Without it every
+    # FileField upload (e.g. MiningDataset.file) raises InvalidStorageError.
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
     },
@@ -165,6 +190,38 @@ STORAGES = {
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# Uploaded CSV datasets (MiningDataset.file) land on local disk by default.
+# Hosts with an ephemeral filesystem lose those files on every deploy, so
+# production can point the same field at S3-compatible storage instead:
+#
+#   AWS_STORAGE_BUCKET_NAME=my-bucket
+#   AWS_ACCESS_KEY_ID=...
+#   AWS_SECRET_ACCESS_KEY=...
+#   AWS_S3_REGION_NAME=ap-southeast-1        # optional
+#   AWS_S3_ENDPOINT_URL=https://...          # optional (R2, Supabase, MinIO)
+#
+# When AWS_STORAGE_BUCKET_NAME is unset nothing changes: local disk is used.
+AWS_STORAGE_BUCKET_NAME = env("AWS_STORAGE_BUCKET_NAME", default="")
+if AWS_STORAGE_BUCKET_NAME:
+    AWS_ACCESS_KEY_ID = env("AWS_ACCESS_KEY_ID", default=None)
+    AWS_SECRET_ACCESS_KEY = env("AWS_SECRET_ACCESS_KEY", default=None)
+    _s3_options = {
+        "bucket_name": AWS_STORAGE_BUCKET_NAME,
+        "default_acl": None,
+        "file_overwrite": False,
+        "querystring_auth": True,
+    }
+    _s3_region = env("AWS_S3_REGION_NAME", default="")
+    if _s3_region:
+        _s3_options["region_name"] = _s3_region
+    _s3_endpoint = env("AWS_S3_ENDPOINT_URL", default="")
+    if _s3_endpoint:
+        _s3_options["endpoint_url"] = _s3_endpoint
+    STORAGES["default"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": _s3_options,
+    }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

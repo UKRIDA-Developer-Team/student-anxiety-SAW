@@ -7,11 +7,30 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.analysis import services as saw_services
+from apps.analysis.models import FactorSetting
+from apps.analysis.services import saw
 from apps.core.models import Question, QuestionOption, QuestionSection
 
 
 FACTOR_KEYS = set(getattr(saw_services.saw, "RISK_FACTORS", []))
 SYMPTOM_KEYS = {"anxiety", "burnout", "stress"}
+
+
+class FactorSettingView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, factor_key):
+        if factor_key not in saw.RISK_FACTORS:
+            return Response({"detail": "Faktor tidak valid."}, status=status.HTTP_404_NOT_FOUND)
+        criterion_type = request.data.get("criterion_type") or request.data.get("type")
+        if criterion_type not in ("benefit", "cost"):
+            return Response({"detail": "Tipe kriteria tidak valid."}, status=status.HTTP_400_BAD_REQUEST)
+        fs, _ = FactorSetting.objects.update_or_create(
+            factor_key=factor_key,
+            defaults={"criterion_type": criterion_type},
+        )
+        return Response({"factor_key": fs.factor_key, "criterion_type": fs.criterion_type})
+
 
 
 class QuestionListCreateView(APIView):
@@ -79,6 +98,14 @@ def _question_to_dict(q):
                 "teks": opt.label,
             }
         )
+    criterion_type = None
+    try:
+        if q.question_type == "factor" and q.factor_key and q.factor_key in FACTOR_KEYS:
+            fs = FactorSetting.objects.filter(factor_key=q.factor_key).first()
+            if fs:
+                criterion_type = fs.criterion_type
+    except Exception:
+        criterion_type = None
     return {
         "id": q.code,
         "no": q.order or 0,
@@ -93,7 +120,10 @@ def _question_to_dict(q):
         "jam": q.created_at.strftime("%H:%M") if q.created_at else "",
         "tipe": q.question_type,
         "faktor": q.factor_key,
+        "factor_key": q.factor_key,
+        "criterion_type": criterion_type,
     }
+
 
 
 def _create_or_update_question(payload, question=None):
@@ -110,10 +140,19 @@ def _create_or_update_question(payload, question=None):
     question_type = (payload.get("question_type") or payload.get("tipe") or "factor").strip()
     factor_key = (payload.get("factor_key") or payload.get("faktor") or "").strip().lower()
     catatan = (payload.get("catatan") or payload.get("hint") or "").strip()
-    aktif = payload.get("aktif", True)
+    # New questions always active
+    if created:
+        aktif = True
+    else:
+        aktif = payload.get("aktif", True)
     if isinstance(aktif, str):
         aktif = aktif.lower() in ["true", "1", "yes", "on"]
     opsi = payload.get("opsi") or payload.get("options") or []
+    criterion_type = payload.get("criterion_type")
+    if criterion_type is not None and criterion_type not in ("benefit", "cost"):
+        errors = {"criterion_type": ["Tipe kriteria tidak valid."]}
+        return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+
 
     errors = {}
 
@@ -197,7 +236,7 @@ def _create_or_update_question(payload, question=None):
                     text=teks,
                     hint=catatan,
                     order=max_qorder + 1,
-                    is_active=bool(aktif),
+                    is_active=True,
                     factor_key=factor_key,
                     question_type=question_type,
                 )
@@ -209,6 +248,17 @@ def _create_or_update_question(payload, question=None):
                 question.factor_key = factor_key
                 question.question_type = question_type
                 question.save()
+
+            # Handle criterion type if provided
+            if criterion_type is not None and question_type == "factor" and factor_key and factor_key in FACTOR_KEYS:
+                try:
+                    FactorSetting.objects.update_or_create(
+                        factor_key=factor_key,
+                        defaults={"criterion_type": criterion_type},
+                    )
+                except Exception:
+                    pass
+
 
             # Upsert options A-D
             for idx, opt in enumerate(sorted(opsi, key=lambda x: (x.get("kode") or x.get("code") or ""))):

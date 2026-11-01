@@ -47,19 +47,16 @@
                     <p class="mt-1 text-xs text-brand-900/60">Faktor masuk ke skor V; gejala masuk ke skor S.</p>
                 </div>
 
-                <fieldset>
-                    <legend class="block text-sm font-semibold text-brand-700">Status Publikasi</legend>
-                    <div class="mt-3 flex h-[46px] items-center gap-6 text-sm font-semibold text-brand-900">
-                        <label class="flex cursor-pointer items-center gap-2">
-                            <input type="radio" name="aktif" value="true" checked class="h-4 w-4 accent-brand-700">
-                            Aktif
-                        </label>
-                        <label class="flex cursor-pointer items-center gap-2">
-                            <input type="radio" name="aktif" value="false" class="h-4 w-4 accent-brand-700">
-                            Nonaktif
-                        </label>
-                    </div>
-                </fieldset>
+                <div>
+                    <label for="question-criterion" class="block text-sm font-semibold text-brand-700">Kriteria</label>
+                    <select id="question-criterion" name="criterion_type"
+                            class="mt-2 w-full rounded-xl border border-brand-300/60 bg-white px-4 py-3 text-sm text-brand-900 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
+                        <option value="benefit">Benefit</option>
+                        <option value="cost">Cost</option>
+                    </select>
+                    <p id="question-criterion-hint" class="mt-1 text-xs text-brand-900/60">Tidak berlaku (gejala)</p>
+                </div>
+
             </div>
 
             {# Judul section #}

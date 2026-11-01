@@ -213,5 +213,7 @@ def run_saw_from_alternatives(
             acv.criterion.name: acv.value
             for acv in alt.criterion_values.select_related("criterion").all()
         }
-        alt_dicts.append({"id": alt.id, "label": alt.label, "values": values})
+        # str() keeps the ranking JSON-native: these rows are persisted into
+        # AnalysisRun.result, and psycopg2 cannot encode UUID objects.
+        alt_dicts.append({"id": str(alt.id), "label": alt.label, "values": values})
     return run_saw(alt_dicts, criteria)
