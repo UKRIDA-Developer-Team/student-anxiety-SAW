@@ -17,6 +17,11 @@ urlpatterns = [
     # Portal admin
     path("portal/admin/", views.admin_login, name="admin_login"),
     path("portal/admin/dashboard/", views.admin_dashboard, name="admin_dashboard"),
+    path(
+        "portal/admin/responses/<uuid:response_id>/",
+        views.admin_response_detail,
+        name="admin_response_detail",
+    ),
     path("portal/admin/pertanyaan/", views.admin_questions, name="admin_questions"),
     path("portal/admin/data-mining/", views.admin_data_mining, name="admin_data_mining"),
     path("portal/admin/feedback/", views.admin_feedback, name="admin_feedback"),

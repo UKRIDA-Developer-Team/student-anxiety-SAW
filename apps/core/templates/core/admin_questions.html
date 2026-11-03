@@ -84,16 +84,9 @@
 
                     <td class="px-4 py-5 text-center">
                         {% if q.tipe == "symptom" %}
-                        <span class="inline-flex items-center rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">Gejala</span>
+                        <p class="text-sm font-semibold text-brand-900">Gejala</p>
                         {% else %}
-                        <button type="button" role="switch"
-                                aria-checked="{% if q.criterion_type == 'cost' %}true{% else %}false{% endif %}"
-                                aria-label="Ubah kriteria untuk faktor {{ q.faktor }}"
-                                data-action="toggle-criterion" data-factor-key="{{ q.factor_key|default:q.faktor }}"
-                                class="relative inline-flex h-6 w-11 items-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 {% if q.criterion_type == 'cost' %}bg-brand-700{% else %}bg-brand-100 ring-1 ring-brand-300{% endif %}">
-                            <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition {% if q.criterion_type == 'cost' %}translate-x-5{% else %}translate-x-0.5{% endif %}"></span>
-                        </button>
-                        <p class="mt-1 text-xs font-bold {% if q.criterion_type == 'cost' %}text-brand-700{% else %}text-brand-900/70{% endif %}">{% if q.criterion_type == 'cost' %}Cost{% else %}Benefit{% endif %}</p>
+                        <p class="text-sm font-semibold text-brand-900">{% if q.criterion_type == 'cost' %}Cost{% else %}Benefit{% endif %}</p>
                         {% endif %}
                     </td>
 

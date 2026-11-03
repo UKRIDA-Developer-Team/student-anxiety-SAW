@@ -1,11 +1,15 @@
 import json
 import uuid
+from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.db import DatabaseError
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
+
+from apps.core import dashboard_data as dd
 
 PASSWORD = "rahasia-kuat-123"
 
@@ -105,6 +109,130 @@ class AdminDashboardTests(TestCase):
         self.client.force_login(self.admin)
         res = self.client.get(self.url, {"range": 999})
         self.assertEqual(res.context["range"], 7)
+
+    # ------------------------------------------------------------------
+    # Grafik "Tren Pengisian Kuesioner": jumlah pengisian per hari dari DB.
+    # ------------------------------------------------------------------
+    def test_tren_jumlah_per_hari_dari_db(self):
+        from apps.analysis.models import AssessmentResult
+
+        self._buat_respons()
+        self._buat_respons()
+        # Satu respons digeser ke 3 hari lalu (created_at auto_now_add → update).
+        geser = self._buat_respons()
+        AssessmentResult.objects.filter(pk=geser.pk).update(
+            created_at=timezone.now() - timedelta(days=3)
+        )
+
+        trend = dd.get_trend(7, timezone.localdate())
+        self.assertEqual(trend["values"][-1], 2)
+        self.assertEqual(trend["values"][3], 1)
+        self.assertEqual(sum(trend["values"]), 3)
+        self.assertEqual(trend["peak_index"], 6)
+        self.assertEqual(trend["summary"]["hari_aktif"], "2 / 7 hari")
+
+    def test_tren_tanpa_data_tetap_kosong(self):
+        trend = dd.get_trend(7, timezone.localdate())
+        self.assertEqual(trend["values"], [0] * 7)
+        self.assertEqual(trend["summary"]["rata_rata"], "0 sesi")
+        self.assertEqual(trend["summary"]["hari_aktif"], "0 / 7 hari")
+
+    def test_dashboard_tidak_lagi_menampilkan_conversion_rate(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(self.url)
+        self.assertContains(res, "Hari Aktif")
+        self.assertNotContains(res, "Conversion Rate")
+        self.assertNotContains(res, "94,2%")
+
+    # ------------------------------------------------------------------
+    # Tabel "Aktivitas Responden Terbaru": sumber DB (AssessmentResult),
+    # kolom ID tanpa nama, aksi popup Detail Evaluasi.
+    # ------------------------------------------------------------------
+    def _buat_respons(self, **overrides):
+        from apps.analysis.models import AssessmentResult
+
+        data = {
+            "inputs": {"q-sleep": 3, "q-anxiety": 2},
+            "factors": {"sleep_hours": 3},
+            "symptoms": {"anxiety_score": 2},
+            "V": 0.6,
+            "S": 0.4,
+            "factor_scores": {"sleep_hours": 0.75, "study_hours": 0.5},
+            "factor_contributions": {"sleep_hours": 0.3, "study_hours": 0.1},
+            "dominant_factors": [{"factor": "sleep_hours", "r": 0.75, "contribution": 0.3}],
+            "decision_category": "TINDAK_LANJUT_SEGERA",
+            "recommendations": [{"type": "category", "priority": 1, "text": "Isi ulang skrining"}],
+        }
+        data.update(overrides)
+        return AssessmentResult.objects.create(**data)
+
+    def test_tabel_menampilkan_detail_evaluasi_tanpa_intervensi_pasien(self):
+        self._buat_respons()
+        self.client.force_login(self.admin)
+        res = self.client.get(self.url)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Detail Evaluasi")
+        self.assertNotContains(res, "Intervensi Pasien")
+
+    def test_tabel_baris_berasal_dari_db(self):
+        ar = self._buat_respons()
+        self.client.force_login(self.admin)
+        res = self.client.get(self.url)
+        self.assertContains(res, str(ar.pk)[:8].upper())
+        self.assertContains(res, "Skor: 2 / 21")
+
+    def test_tabel_kolom_tanpa_nama_responden(self):
+        self._buat_respons()
+        self.client.force_login(self.admin)
+        res = self.client.get(self.url)
+        self.assertNotContains(res, "Dimas Wahyudi")  # baris stub statis
+        self.assertNotContains(res, "ID / Responden")
+        self.assertNotContains(res, "Thn")
+
+    def test_popup_detail_endpoint_mengembalikan_jawaban_peringkat_rekomendasi(self):
+        from apps.core.models import Question, QuestionOption, QuestionSection
+
+        section = QuestionSection.objects.create(code="sec-q", title="Durasi Tidur", order=1)
+        question = Question.objects.create(
+            section=section, code="q-sleep", text="Berapa lama Anda tidur?", order=1
+        )
+        QuestionOption.objects.create(question=question, code="A", label="Tidur cepat", value=3)
+
+        ar = self._buat_respons()
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse("core:admin_response_detail", args=[ar.pk]))
+        self.assertEqual(res.status_code, 200)
+
+        data = res.json()
+        self.assertEqual(data["resp_id"], f"RESP-{str(ar.pk)[:8].upper()}")
+        self.assertEqual(data["skor"], 2)
+        self.assertEqual(data["max_skor"], 21)
+        self.assertEqual(data["kategori"]["kode"], "kurang_baik")
+
+        # Skor tiap pertanyaan digabung bank pertanyaan
+        jawaban = {item["pertanyaan"]: item for item in data["jawaban"]}
+        self.assertIn("Berapa lama Anda tidur?", jawaban)
+        self.assertEqual(jawaban["Berapa lama Anda tidur?"]["jawaban"], "Tidur cepat")
+        self.assertEqual(jawaban["Berapa lama Anda tidur?"]["bobot"], 3)
+
+        # Peringkat faktor: urut kontribusi menurun
+        self.assertEqual(data["peringkat"][0]["peringkat"], 1)
+        self.assertEqual(data["peringkat"][0]["faktor"], "Durasi Tidur")
+        self.assertEqual(data["peringkat"][0]["kontribusi"], 0.3)
+
+        self.assertEqual(data["rekomendasi"][0]["teks"], "Isi ulang skrining")
+
+    def test_popup_detail_endpoint_butuh_admin(self):
+        ar = self._buat_respons()
+        res = self.client.get(reverse("core:admin_response_detail", args=[ar.pk]))
+        self.assertEqual(res.status_code, 302)  # diarahkan ke login admin
+
+    def test_popup_detail_endpoint_tidak_ditemukan(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(
+            reverse("core:admin_response_detail", args=["00000000-0000-0000-0000-000000000000"])
+        )
+        self.assertEqual(res.status_code, 404)
 
     def test_logout_memakai_post(self):
         self.client.force_login(self.admin)

@@ -120,50 +120,6 @@
     });
   });
 
-  // Toggle criterion
-  document.querySelectorAll('button[data-action="toggle-criterion"]').forEach(function (btn) {
-    btn.addEventListener('click', function (e) {
-      e.stopPropagation();
-      var factorKey = btn.getAttribute('data-factor-key');
-      if (!factorKey) return;
-      var current = btn.getAttribute('aria-checked') === 'true' ? 'cost' : 'benefit';
-      var next = current === 'cost' ? 'benefit' : 'cost';
-      btn.disabled = true;
-      fetch('/api/v1/core/factors/' + factorKey + '/', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
-        body: JSON.stringify({ criterion_type: next }),
-        credentials: 'same-origin'
-      }).then(function (r) {
-        return r.json().then(function (j) { return { ok: r.ok, data: j }; });
-      }).then(function (res) {
-        if (!res.ok) { alert(res.data.detail || 'Gagal mengubah kriteria'); return; }
-        // Update all buttons with same factor
-        document.querySelectorAll('button[data-action="toggle-criterion"][data-factor-key="' + factorKey + '"]').forEach(function (b) {
-          b.setAttribute('aria-checked', next === 'cost' ? 'true' : 'false');
-          if (next === 'cost') {
-            b.classList.remove('bg-brand-100', 'ring-1', 'ring-brand-300');
-            b.classList.add('bg-brand-700');
-            b.querySelector('span').classList.remove('translate-x-0.5');
-            b.querySelector('span').classList.add('translate-x-5');
-          } else {
-            b.classList.remove('bg-brand-700');
-            b.classList.add('bg-brand-100', 'ring-1', 'ring-brand-300');
-            b.querySelector('span').classList.remove('translate-x-5');
-            b.querySelector('span').classList.add('translate-x-0.5');
-          }
-          var p = b.parentElement.querySelector('p');
-          if (p) { p.textContent = next === 'cost' ? 'Cost' : 'Benefit'; p.classList.toggle('text-brand-700', next === 'cost'); p.classList.toggle('text-brand-900/70', next === 'benefit'); }
-        });
-        // Update rows
-        document.querySelectorAll('tr[data-factor-key="' + factorKey + '"]').forEach(function (tr) {
-          tr.setAttribute('data-criterion-type', next);
-        });
-      }).catch(function () { alert('Gagal mengubah kriteria'); })
-        .finally(function () { btn.disabled = false; });
-    });
-  });
-
   function updateCriterionUI() {
     var typeSel = document.getElementById('question-type');
     var critSel = document.getElementById('question-criterion');

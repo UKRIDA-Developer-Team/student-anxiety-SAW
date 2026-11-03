@@ -1,0 +1,27 @@
+{# Popup detail evaluasi satu respons. Dibuka dan diisi oleh static/js/admin_dashboard.js #}
+<div id="response-detail-modal"
+     class="fixed inset-0 z-[60] hidden items-center justify-center bg-brand-900/35 p-4 backdrop-blur-sm"
+     role="dialog" aria-modal="true" aria-labelledby="response-detail-title"
+     data-url-template="{% url 'core:admin_response_detail' '00000000-0000-0000-0000-000000000000' %}">
+
+    <div class="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-brand-300/60 bg-brand-50 p-6 shadow-lift md:p-7">
+
+        {# Header #}
+        <header class="flex items-start justify-between gap-4 border-b border-brand-300/60 pb-5">
+            <div class="min-w-0">
+                <h2 id="response-detail-title" class="text-lg font-extrabold text-brand-700">Detail Evaluasi Responden</h2>
+                <p id="response-detail-meta" class="mt-1 truncate text-xs font-semibold text-brand-900/70"></p>
+            </div>
+            <button type="button"
+                    class="js-response-detail-close flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-700 transition hover:bg-brand-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+                    aria-label="Tutup">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+        </header>
+
+        {# Isi diisi lewat AJAX; teks saja, tanpa perhitungan SPK #}
+        <div id="response-detail-body" class="mt-5 flex-1 overflow-y-auto pr-1 text-sm text-brand-900">
+            <p class="text-brand-900/70">Memuat data respons…</p>
+        </div>
+    </div>
+</div>

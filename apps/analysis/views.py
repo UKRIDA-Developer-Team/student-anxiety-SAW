@@ -91,6 +91,45 @@ class AssessmentInputError(Exception):
         self.status_code = status_code
 
 
+def _persist_assessment_result(request, result, mapped, answers):
+    """Simpan satu hasil asesmen ke tabel AssessmentResult (dashboard admin).
+
+    `mapped` adalah hasil map_answers() bila asesmen datang dari kuesioner
+    (jawaban per pertanyaan tersimpan), `answers` adalah payload mentah.
+    Kegagalan DB ditangani pemanggil sehingga respons asesmen tidak terpengaruh.
+    """
+    from .models import AssessmentResult, ParameterSPK
+
+    factors = (mapped or {}).get("factors") or {}
+    symptoms = (mapped or {}).get("symptoms") or {}
+    inputs = {str(k): float(v) for k, v in (answers or {}).items()} if mapped else {}
+
+    user = request.user if getattr(request, "user", None) and request.user.is_authenticated else None
+    try:
+        param = ParameterSPK.objects.filter(is_active=True).first()
+    except Exception:
+        param = None
+
+    return AssessmentResult.objects.create(
+        user=user,
+        parameter_version=param,
+        inputs=inputs,
+        factors=factors,
+        symptoms=symptoms,
+        V=result.get("V"),
+        factor_scores=result.get("factor_scores") or {},
+        factor_contributions=result.get("factor_contributions") or {},
+        dominant_factors=result.get("dominant_factors") or [],
+        S=result.get("S"),
+        symptom_scores=result.get("symptom_scores") or {},
+        decision_category=result.get("decision") or result.get("category") or "",
+        override=bool(result.get("override")),
+        override_reason=result.get("override_reason") or "",
+        recommendations=result.get("recommendations") or [],
+        warnings=result.get("warnings") or [],
+    )
+
+
 def map_answers(answers):
     """Petakan jawaban kuesioner (kode pertanyaan -> nilai) ke factors/symptoms."""
     from apps.core.models import Question
@@ -157,8 +196,10 @@ class AssessmentResultView(APIView):
 
         try:
             if isinstance(answers, dict) and answers:
-                result = scoring.assess_student(**map_answers(answers))
+                mapped = map_answers(answers)
+                result = scoring.assess_student(**mapped)
             else:
+                mapped = None
                 result = scoring.assess_student(data)
         except AssessmentInputError as exc:
             return Response({"detail": exc.detail}, status=exc.status_code)
@@ -176,6 +217,14 @@ class AssessmentResultView(APIView):
 
         payload = dict(result)
         payload["generated_at"] = timezone.now().isoformat()
+
+        # Persist ke database untuk tabel "Aktivitas Responden Terbaru" dashboard
+        # admin. Gagal penyimpanan tidak memengaruhi respons asesmen.
+        try:
+            _persist_assessment_result(request, result, mapped, answers)
+        except Exception:
+            logger.exception("Gagal menyimpan hasil asesmen ke database")
+
         run_id = uuid.uuid4()
         try:
             request.session[f"assessment_result_{run_id}"] = payload

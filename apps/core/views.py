@@ -283,6 +283,142 @@ def admin_dashboard(request):
     })
 
 
+@user_passes_test(_is_admin, login_url="core:admin_login")
+def admin_response_detail(request, response_id):
+    """Populasi popup "Detail Evaluasi" dashboard admin (AJAX, admin only).
+
+    Isi: skor tiap pertanyaan, peringkat faktor SAW (urut kontribusi w×r),
+    dan rekomendasi tersimpan. Tidak ada perhitungan SPK di sini.
+    """
+    from apps.analysis.models import AssessmentResult
+    from django.core.exceptions import ObjectDoesNotExist
+
+    try:
+        response = AssessmentResult.objects.get(pk=response_id)
+    except (AssessmentResult.DoesNotExist, ObjectDoesNotExist, ValueError, DatabaseError):
+        return JsonResponse({"detail": "Data respons tidak ditemukan."}, status=404)
+
+    # Label kategori keputusan (bukan logika keputusan) untuk popup.
+    from apps.analysis.services.recommendations import CATEGORY_LABELS
+
+    keputusan = (response.decision_category or "").strip()
+    kategori = dd.KATEGORI_DARI_KEPUTUSAN.get(keputusan, "kualitas_cukup")
+    waktu_local = timezone.localtime(response.created_at)
+
+    return JsonResponse(
+        {
+            "id": str(response.pk),
+            "resp_id": dd.short_id(response.pk),
+            "waktu": dd.format_waktu_id(waktu_local),
+            "relatif": dd.format_relatif_id(response.created_at),
+            "skor": dd._skor_anxiety(response),
+            "max_skor": dd.MAX_SKOR,
+            "kategori": {
+                "kode": kategori,
+                "label": dd.KATEGORI[kategori]["label"],
+                "badge": dd.KATEGORI[kategori]["badge"],
+            },
+            "keputusan": {
+                "kode": keputusan,
+                "label": CATEGORY_LABELS.get(keputusan, keputusan or "-"),
+            },
+            "V": response.V,
+            "S": response.S,
+            "override": response.override,
+            "override_reason": response.override_reason or "",
+            "jawaban": _detail_jawaban(response),
+            "peringkat": _detail_peringkat(response),
+            "rekomendasi": _detail_rekomendasi(response),
+        }
+    )
+
+
+def _detail_jawaban(response):
+    """Skor tiap pertanyaan: inputs (kode pertanyaan -> bobot) digabung bank pertanyaan."""
+    from apps.core.models import Question
+
+    inputs = response.inputs if isinstance(response.inputs, dict) else {}
+    if not inputs:
+        return []
+
+    try:
+        q_map = {
+            q.code: q
+            for q in Question.objects.select_related("section")
+            .prefetch_related("options")
+            .filter(code__in=list(inputs.keys()))
+        }
+    except DatabaseError:
+        q_map = {}
+
+    items = []
+    for code, value in inputs.items():
+        try:
+            value_f = float(value)
+        except (TypeError, ValueError):
+            value_f = None
+
+        question = q_map.get(str(code))
+        jawaban = None
+        if question is not None and value_f is not None:
+            for opt in question.options.all():
+                if float(opt.value) == value_f:
+                    jawaban = opt.label
+                    break
+        if jawaban is None and value_f is not None:
+            jawaban = f"Bobot {value_f:g}"
+
+        items.append(
+            {
+                "sort_section": question.section.order if question else 999,
+                "sort_urut": question.order if question else 999,
+                "section": question.section.title if question else "",
+                "pertanyaan": question.text if question else str(code),
+                "tipe": question.question_type if question else "",
+                "jawaban": jawaban,
+                "bobot": value_f,
+            }
+        )
+    items.sort(key=lambda x: (x.pop("sort_section"), x.pop("sort_urut")))
+    return items
+
+
+def _detail_peringkat(response):
+    """Peringkat faktor SAW: urut kontribusi (w × r) menurun, peringkat 1 terbesar."""
+    kontribusi = response.factor_contributions if isinstance(response.factor_contributions, dict) else {}
+    skor_r = response.factor_scores if isinstance(response.factor_scores, dict) else {}
+
+    def _num(value):
+        return value if isinstance(value, (int, float)) else 0
+
+    items = []
+    for rank, (key, contribution) in enumerate(
+        sorted(kontribusi.items(), key=lambda kv: _num(kv[1]), reverse=True),
+        start=1,
+    ):
+        items.append(
+            {
+                "peringkat": rank,
+                "faktor": dd.RISK_FACTOR_LABELS.get(key, str(key).replace("_", " ").title()),
+                "skor": skor_r.get(key),
+                "kontribusi": contribution,
+                "dominan": any(f.get("factor") == key for f in (response.dominant_factors or [])),
+            }
+        )
+    return items
+
+
+def _detail_rekomendasi(response):
+    """Rekomendasi tersimpan, urut prioritas; hanya menampilkan teks."""
+    items = []
+    for rec in response.recommendations or []:
+        if isinstance(rec, dict):
+            items.append({"tipe": rec.get("type") or "", "teks": rec.get("text") or ""})
+        else:
+            items.append({"tipe": "", "teks": str(rec)})
+    return items
+
+
 @ensure_csrf_cookie
 @user_passes_test(_is_admin, login_url="core:admin_login")
 def admin_questions(request):
