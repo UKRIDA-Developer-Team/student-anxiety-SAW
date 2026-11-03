@@ -448,6 +448,7 @@ def admin_data_mining(request):
                 "upload": "/api/v1/analysis/mining/datasets/",
                 "datasets": "/api/v1/analysis/mining/datasets/",
                 "train": "/api/v1/analysis/mining/datasets/{id}/train/",
+                "param_detail": "/api/v1/analysis/mining/parameters/{id}/",
                 "expert_weights": "/api/v1/analysis/mining/parameters/{id}/expert-weights/",
                 "activate": "/api/v1/analysis/mining/parameters/{id}/activate/",
             },

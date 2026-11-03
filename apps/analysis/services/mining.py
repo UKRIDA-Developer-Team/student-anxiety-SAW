@@ -10,7 +10,6 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 from sklearn.ensemble import RandomForestRegressor
-from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import train_test_split
 
@@ -206,7 +205,7 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
                     corr = 0.0
                 theory_dir = _get_theory_direction(feat, factor_directions)
                 # For benefit, we expect positive correlation with anxiety? Or just check sign consistency
-                # The plan says: if sign(Pearson) or sign(OLS β) contradicts theory, halve importance
+                # The plan says: if sign(Pearson) contradicts theory, halve importance
                 # For our factors, theory directions are as given; we'll apply if contradiction
                 # Simple rule: if theory says benefit and corr < 0, or cost and corr > 0, halve
                 contradicts = False
@@ -235,10 +234,8 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
 
     # Validation
     metrics = {}
-    comparisons = {}
     try:
         X_train, X_test, y_train, y_test = train_test_split(X_norm[FEATURES].values, y, test_size=0.30, random_state=RANDOM_STATE)
-        # RF
         rf_m = RandomForestRegressor(
             n_estimators=int(n_estimators),
             min_samples_leaf=max(1, n_valid // 100),
@@ -252,55 +249,8 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
             "mae": float(mean_absolute_error(y_test, y_pred_rf)),
             "rmse": float(np.sqrt(mean_squared_error(y_test, y_pred_rf))),
         }
-        # OLS
-        try:
-            # Standardize features
-            X_train_std = (X_train - X_train.mean(axis=0)) / (X_train.std(axis=0) + 1e-12)
-            X_test_std = (X_test - X_train.mean(axis=0)) / (X_train.std(axis=0) + 1e-12)
-            ols = LinearRegression()
-            ols.fit(X_train_std, y_train)
-            y_pred_ols = ols.predict(X_test_std)
-            metrics["ols"] = {
-                "r2": float(r2_score(y_test, y_pred_ols)),
-                "mae": float(mean_absolute_error(y_test, y_pred_ols)),
-                "rmse": float(np.sqrt(mean_squared_error(y_test, y_pred_ols))),
-            }
-            # OLS weights
-            betas = np.abs(ols.coef_)
-            if betas.sum() > 0:
-                ols_weights = {FEATURES[i]: float(betas[i] / betas.sum()) for i in range(len(FEATURES))}
-            else:
-                ols_weights = dict(weights_data)
-            comparisons["ols"] = {"weights": ols_weights, "beta": {FEATURES[i]: float(ols.coef_[i]) for i in range(len(FEATURES))}}
-        except Exception:
-            comparisons["ols"] = {"weights": dict(weights_data), "beta": {k: 0.0 for k in FEATURES}}
-            metrics["ols"] = {"r2": 0.0, "mae": 0.0, "rmse": 0.0}
     except Exception:
         metrics["random_forest"] = {"r2": 0.0, "mae": 0.0, "rmse": 0.0}
-        metrics["ols"] = {"r2": 0.0, "mae": 0.0, "rmse": 0.0}
-
-    # Pearson comparisons
-    try:
-        pearson_weights = {}
-        pearson_r = {}
-        for feat in FEATURES:
-            try:
-                corr = df[feat].corr(df[MINING_TARGET])
-                if pd.isna(corr):
-                    corr = 0.0
-                pearson_r[feat] = float(corr)
-                pearson_weights[feat] = float(abs(corr))
-            except Exception:
-                pearson_r[feat] = 0.0
-                pearson_weights[feat] = 0.0
-        total_pw = sum(pearson_weights.values())
-        if total_pw > 0:
-            pearson_weights = {k: pearson_weights[k] / total_pw for k in FEATURES}
-        else:
-            pearson_weights = dict(weights_data)
-        comparisons["pearson"] = {"weights": pearson_weights, "r": pearson_r}
-    except Exception:
-        comparisons["pearson"] = {"weights": dict(weights_data), "r": {k: 0.0 for k in FEATURES}}
 
     # Spearman between V (computed with weights_final on holdout features) and anxiety_score
     try:
@@ -377,10 +327,6 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
         "weights_final": {k: float(weights_final[k]) for k in FEATURES},
         "feature_importances": {k: float(feature_importances[k]) for k in FEATURES},
         "permutation_importance": {k: float(permutation_importance[k]) for k in FEATURES},
-        "comparisons": {
-            "pearson": comparisons.get("pearson", {"weights": {k: 0.0 for k in FEATURES}, "r": {k: 0.0 for k in FEATURES}}),
-            "ols": comparisons.get("ols", {"weights": {k: 0.0 for k in FEATURES}, "beta": {k: 0.0 for k in FEATURES}}),
-        },
         "metrics": metrics,
         "warnings": list(set(warnings)),
         "range": {"rows_in": int(rows_in), "rows_used": int(rows_used), "dropped": int(dropped)},

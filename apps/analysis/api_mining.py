@@ -43,6 +43,8 @@ def serialize_parameter(param):
         "validation_metrics": param.validation_metrics or {},
         "warnings": param.warnings or [],
         "config": param.config or {},
+        "training_status": (param.config or {}).get("training_status"),
+        "training_error": (param.config or {}).get("training_error"),
         "model_name": model_name,
         "is_legacy": bool(is_legacy),
         "model_report": model_report if not is_legacy else {},
@@ -167,6 +169,93 @@ class MiningDatasetDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class MiningParameterDetailView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request, param_id):
+        param = get_object_or_404(ParameterSPK, pk=param_id)
+        return Response(serialize_parameter(param))
+
+
+def _load_dataset_dataframe(ds):
+    """Load and normalize column names for a stored dataset CSV."""
+    import pandas as pd
+
+    file_path = ds.file.path if hasattr(ds.file, "path") else None
+    if file_path and os.path.exists(file_path):
+        try:
+            df = pd.read_csv(file_path, encoding="utf-8-sig")
+        except Exception:
+            df = pd.read_csv(file_path, encoding="utf-8")
+    else:
+        # Read from storage
+        with ds.file.open("r") as f:
+            try:
+                df = pd.read_csv(f, encoding="utf-8-sig")
+            except Exception:
+                f.seek(0)
+                df = pd.read_csv(f, encoding="utf-8")
+    df.columns = [str(c).strip().lower() for c in df.columns]
+    return df
+
+
+def _train_parameter_in_background(dataset_id, param_id, alpha, n_estimators):
+    """Train RF weights off the request/response cycle and persist the result.
+
+    Always notifies completion (success or failure) via ParameterSPK.config
+    so the frontend can poll for the outcome.
+    """
+    from django.db import connection
+
+    try:
+        ds = MiningDataset.objects.get(pk=dataset_id)
+        param = ParameterSPK.objects.get(pk=param_id)
+
+        df = _load_dataset_dataframe(ds)
+        report = mining.train_weights(df, expert_weights=dict(EXPERT_WEIGHTS), alpha=alpha, n_estimators=n_estimators)
+
+        param.method = report.get("model", "random_forest")
+        param.n_samples = report.get("n_valid", 0)
+        param.alpha = report.get("alpha", param.alpha if param.alpha is not None else 0.5)
+        param.weights_data = report.get("weights_data", {})
+        param.weights_expert = report.get("weights_expert", dict(EXPERT_WEIGHTS))
+        param.weights_final = report.get("weights_final", {})
+        param.thresholds = dict(DEFAULT_THRESHOLDS)
+        param.validation_metrics = report.get("metrics", {})
+        param.warnings = report.get("warnings", [])
+        config = dict(param.config or {})
+        config.update({"training_status": "done", "training_error": None, "source": ds.original_filename})
+        param.config = config
+        param.model_name = "random_forest"
+        param.model_report = report
+        param.save()
+    except ValueError as e:
+        detail = "Kolom target anxiety_score tidak ditemukan." if str(e) == "MISSING_TARGET" else "Gagal melatih model."
+        _mark_training_failed(param_id, detail)
+        return
+    except Exception:
+        _mark_training_failed(param_id, "Gagal melatih model.")
+        return
+    finally:
+        connection.close()
+
+
+def _mark_training_failed(param_id, detail):
+    from django.db import connection
+
+    try:
+        param = ParameterSPK.objects.get(pk=param_id)
+        config = dict(param.config or {})
+        config["training_status"] = "failed"
+        config["training_error"] = detail
+        param.config = config
+        param.save()
+    except Exception:
+        pass
+    finally:
+        connection.close()
+
+
 class MiningDatasetTrainView(APIView):
     permission_classes = [IsAdminUser]
 
@@ -190,61 +279,49 @@ class MiningDatasetTrainView(APIView):
             alpha = None
             n_estimators = 400
 
-        # Load file
+        # Domain-level sanity checks so known problems fail immediately
+        # instead of waiting for the background worker to report them.
+        if not any(str(c).strip().lower() == "anxiety_score" for c in (ds.columns or [])):
+            return Response({"detail": "Kolom target anxiety_score tidak ditemukan."}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            import pandas as pd
-
-            file_path = ds.file.path if hasattr(ds.file, "path") else None
-            if file_path and os.path.exists(file_path):
-                try:
-                    df = pd.read_csv(file_path, encoding="utf-8-sig")
-                except Exception:
-                    df = pd.read_csv(file_path, encoding="utf-8")
-            else:
-                # Read from storage
-                with ds.file.open("r") as f:
-                    try:
-                        df = pd.read_csv(f, encoding="utf-8-sig")
-                    except Exception:
-                        f.seek(0)
-                        df = pd.read_csv(f, encoding="utf-8")
-            df.columns = [str(c).strip().lower() for c in df.columns]
+            _load_dataset_dataframe(ds)
         except Exception:
             return Response({"detail": "Gagal membaca dataset."}, status=status.HTTP_400_BAD_REQUEST)
 
-        try:
-            report = mining.train_weights(df, expert_weights=dict(EXPERT_WEIGHTS), alpha=alpha, n_estimators=n_estimators)
-        except ValueError as e:
-            if str(e) == "MISSING_TARGET":
-                return Response({"detail": "Kolom target anxiety_score tidak ditemukan."}, status=status.HTTP_400_BAD_REQUEST)
-            return Response({"detail": "Gagal melatih model."}, status=status.HTTP_400_BAD_REQUEST)
-        except Exception:
-            return Response({"detail": "Gagal melatih model."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
+        # Create a placeholder parameter row; training continues in the background.
         try:
             version = f"v{timezone.now().strftime('%Y%m%d%H%M%S')}"
             param = ParameterSPK.objects.create(
                 version=version,
                 is_active=False,
-                n_samples=report.get("n_valid", 0),
-                method=report.get("model", "random_forest"),
-                alpha=report.get("alpha", 0.5),
-                weights_data=report.get("weights_data", {}),
-                weights_expert=report.get("weights_expert", dict(EXPERT_WEIGHTS)),
-                weights_final=report.get("weights_final", {}),
+                n_samples=0,
+                method="random_forest",
+                alpha=alpha if alpha is not None else 0.5,
+                weights_data={},
+                weights_expert=dict(EXPERT_WEIGHTS),
+                weights_final={},
                 thresholds=dict(DEFAULT_THRESHOLDS),
-                validation_metrics=report.get("metrics", {}),
-                warnings=report.get("warnings", []),
-                config={"source": ds.original_filename},
+                validation_metrics={},
+                warnings=[],
+                config={"training_status": "pending"},
                 dataset=ds,
                 model_name="random_forest",
-                model_report=report,
+                model_report={"model": "random_forest", "status": "pending"},
                 created_by=request.user,
             )
         except Exception:
             return Response({"detail": "Gagal menyimpan parameter."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-        return Response(serialize_parameter(param), status=status.HTTP_201_CREATED)
+        import threading
+
+        worker = threading.Thread(
+            target=_train_parameter_in_background,
+            args=(str(ds.id), str(param.id), alpha, n_estimators),
+            daemon=True,
+        )
+        worker.start()
+
+        return Response(serialize_parameter(param), status=status.HTTP_202_ACCEPTED)
 
 
 class MiningParameterExpertWeightsView(APIView):

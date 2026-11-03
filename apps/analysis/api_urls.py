@@ -24,6 +24,7 @@ urlpatterns = [
     path("mining/datasets/", api_mining.MiningDatasetListCreateView.as_view(), name="mining-datasets"),
     path("mining/datasets/<uuid:dataset_id>/", api_mining.MiningDatasetDetailView.as_view(), name="mining-dataset-detail"),
     path("mining/datasets/<uuid:dataset_id>/train/", api_mining.MiningDatasetTrainView.as_view(), name="mining-dataset-train"),
+    path("mining/parameters/<uuid:param_id>/", api_mining.MiningParameterDetailView.as_view(), name="mining-parameter-detail"),
     path("mining/parameters/<uuid:param_id>/expert-weights/", api_mining.MiningParameterExpertWeightsView.as_view(), name="mining-parameter-expert-weights"),
     path("mining/parameters/<uuid:param_id>/activate/", api_mining.MiningParameterActivateView.as_view(), name="mining-parameter-activate"),
 ]
