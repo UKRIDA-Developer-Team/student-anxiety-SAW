@@ -17,6 +17,7 @@ Including another URLconf
 
 from django.contrib import admin
 from django.urls import include, path
+from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -24,8 +25,20 @@ urlpatterns = [
     path("", include("apps.core.urls")),
     path("projects/", include("apps.projects.urls")),
     path("analysis/", include("apps.analysis.urls")),
-    # REST API routes (Django REST Framework). Per-app api_urls.py files
-    # are added under here as endpoints are actually specified.
-    # path("api/projects/", include("apps.projects.api_urls")),
-    # path("api/analysis/", include("apps.analysis.api_urls")),
+
+    # Versioned REST API routes.
+    path("api/v1/projects/", include("apps.projects.api_urls")),
+    path("api/v1/analysis/", include("apps.analysis.api_urls")),
+    path("api/v1/core/", include("apps.core.api_urls")),
+    path("api/schema/", SpectacularAPIView.as_view(), name="api-schema"),
+    path(
+        "api/docs/",
+        SpectacularSwaggerView.as_view(url_name="api-schema"),
+        name="api-docs",
+    ),
+    path(
+        "api/redoc/",
+        SpectacularRedocView.as_view(url_name="api-schema"),
+        name="api-redoc",
+    ),
 ]

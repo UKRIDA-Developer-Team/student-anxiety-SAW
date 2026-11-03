@@ -1,46 +1,154 @@
 {% extends "base.html" %}
-
-{% block title %}SAW DSS — Overview{% endblock %}
+{% block title %}Turu Dulu - Skrining Awal Kecemasan Siswa{% endblock %}
 
 {% block content %}
-<section class="hero">
-    <p class="hero__eyebrow">Decision support for student wellbeing teams</p>
-    <h1 class="hero__title">A structured way to weigh anxiety-handling interventions.</h1>
-    <p class="hero__lead">
-        This system applies Simple Additive Weighting to help school staff compare
-        intervention options against defined criteria — consistently, and with a
-        visible trail from input data to recommendation.
-    </p>
+<section class="mx-auto grid max-w-6xl gap-10 px-6 py-16 md:grid-cols-2 md:items-center md:py-24">
+    <div>
+        <h1 class="text-4xl font-extrabold leading-tight tracking-tight text-brand-700 md:text-5xl">
+            Kamu siswa yang merasa cemas?
+        </h1>
+        <p class="mt-2 text-2xl font-bold text-brand-500 md:text-3xl">Kenali dirimu dengan Turu Dulu</p>
+        <p class="mt-6 max-w-xl text-lg text-brand-900/80">
+            Kenali pola kecemasan, pahami pemicunya, dan temukan langkah penanganan awal melalui
+            asesmen singkat yang terstruktur.
+        </p>
+        <a href="{% url 'core:assessment' %}"
+           class="mt-8 inline-flex items-center gap-2 rounded-full bg-brand-300 px-7 py-3.5 font-bold text-brand-900 shadow-soft transition hover:bg-brand-500 hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/40">
+            Mulai Cek Kecemasan <span aria-hidden="true">→</span>
+        </a>
+        <dl class="mt-10 flex flex-wrap gap-x-10 gap-y-4 border-t border-brand-500/30 pt-6">
+            <div><dt class="text-xs font-semibold uppercase text-brand-900/60">Durasi</dt><dd class="text-2xl font-extrabold text-brand-700">± 2 Menit</dd></div>
+            <div><dt class="text-xs font-semibold uppercase text-brand-900/60">Biaya</dt><dd class="text-2xl font-extrabold text-brand-700">Gratis</dd></div>
+            <div><dt class="text-xs font-semibold uppercase text-brand-900/60">Sifat hasil</dt><dd class="text-2xl font-extrabold text-brand-700">Bukan diagnosis</dd></div>
+        </dl>
+    </div>
+    <!-- Komponen floating: ilustrasi gejala kecemasan (contoh tampilan, bukan data asesmen) -->
+    <div class="relative mx-auto h-[470px] w-full max-w-md" role="img"
+         aria-label="Ilustrasi contoh tampilan pemantau ketegangan. Bukan hasil asesmen.">
+        <div class="absolute inset-6 rounded-full bg-brand-300/40 blur-3xl" aria-hidden="true"></div>
+
+        <div class="absolute inset-x-3 top-12 rounded-3xl border border-brand-100 bg-surface p-5 shadow-lift">
+            <div class="flex items-center justify-between">
+                <p class="text-[11px] font-bold uppercase tracking-wide text-brand-700">Peta Ketegangan</p>
+                <span class="rounded-full bg-brand-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-brand-700">Ilustrasi</span>
+            </div>
+            <p class="mt-1 text-xs text-brand-900/60">Naik turunnya rasa tegang sepanjang hari</p>
+
+            <svg viewBox="0 0 300 110" class="mt-3 h-28 w-full" aria-hidden="true">
+                <defs>
+                    <linearGradient id="wave-fill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" style="stop-color: rgb(var(--c-500)); stop-opacity: .38"/>
+                        <stop offset="100%" style="stop-color: rgb(var(--c-500)); stop-opacity: 0"/>
+                    </linearGradient>
+                </defs>
+                <path d="M0 72 C30 18 55 18 80 60 S130 104 160 54 S212 8 242 44 S282 74 300 38 L300 110 L0 110 Z" fill="url(#wave-fill)"/>
+                <path d="M0 72 C30 18 55 18 80 60 S130 104 160 54 S212 8 242 44 S282 74 300 38" fill="none" class="stroke-brand-700" stroke-width="3" stroke-linecap="round"/>
+                <circle cx="242" cy="44" r="10" class="animate-ping fill-brand-500 motion-reduce:animate-none" opacity=".35"/>
+                <circle cx="242" cy="44" r="5" class="fill-brand-700"/>
+            </svg>
+
+            <div class="mt-3">
+                <div class="relative h-2.5 rounded-full bg-gradient-to-r from-brand-300 via-brand-500 to-[#E08A6B]">
+                    <span class="absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 animate-sway rounded-full border-4 border-surface bg-brand-700 shadow-soft motion-reduce:animate-none" style="left: 62%"></span>
+                </div>
+                <div class="mt-2 flex justify-between text-[11px] font-semibold text-brand-900/60">
+                    <span>Tenang</span><span>Tegang</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="absolute left-0 top-0 flex animate-float items-center gap-2 rounded-2xl bg-surface px-4 py-2.5 text-xs font-semibold shadow-lift motion-reduce:animate-none" style="animation-delay: -1s">
+            <span class="h-2.5 w-2.5 rounded-full bg-[#E08A6B]"></span>Pikiran berlarian
+        </div>
+        <div class="absolute right-0 top-[40%] flex animate-float items-center gap-2 rounded-2xl bg-surface px-4 py-2.5 text-xs font-semibold shadow-lift motion-reduce:animate-none" style="animation-delay: -3s">
+            <span class="h-2.5 w-2.5 rounded-full bg-brand-500"></span>Jantung berdebar
+        </div>
+        <div class="absolute bottom-24 left-1 flex animate-float items-center gap-2 rounded-2xl bg-surface px-4 py-2.5 text-xs font-semibold shadow-lift motion-reduce:animate-none" style="animation-delay: -4.5s">
+            <span class="h-2.5 w-2.5 rounded-full bg-brand-300"></span>Sulit fokus
+        </div>
+
+        <div class="absolute bottom-0 right-2 flex items-center gap-3 rounded-2xl border border-brand-100 bg-surface p-3 pr-5 shadow-lift">
+            <span class="relative flex h-11 w-11 items-center justify-center" aria-hidden="true">
+                <span class="absolute inset-0 animate-breathe rounded-full bg-brand-300/70 motion-reduce:animate-none"></span>
+                <span class="relative h-5 w-5 rounded-full bg-brand-500"></span>
+            </span>
+            <span>
+                <span class="block text-xs font-bold text-brand-700">Tarik napas pelan</span>
+                <span class="block text-[11px] text-brand-900/60">lalu hembuskan perlahan</span>
+            </span>
+        </div>
+    </div>
 </section>
 
-<section class="notice">
-    <h2>What this tool is, and isn't</h2>
-    <p>
-        It ranks options based on data your team provides and criteria your team
-        defines. It does not diagnose, and its output is not a clinical judgment.
-        Every ranking can be traced back to the data and weights behind it.
-    </p>
+<section class="mx-auto max-w-6xl px-6 py-16">
+    <div class="rounded-2xl border border-brand-100 bg-brand-100/60 p-6 shadow-soft md:flex md:items-start md:gap-8">
+        <p class="text-xs font-bold uppercase tracking-wide text-brand-700 md:w-40 md:flex-shrink-0 md:pt-0.5">Cara membaca hasil</p>
+        <div class="mt-2 space-y-3 md:mt-0">
+            <p class="text-brand-900/80">
+                Turu Dulu memberi peringkat opsi penanganan berdasarkan data dan kriteria yang ditetapkan,
+                dengan jejak yang dapat ditelusuri dari input hingga rekomendasi.
+            </p>
+            <p class="rounded-xl bg-surface px-4 py-3 text-sm text-brand-900/80">
+                Hasil adalah pendukung keputusan, bukan penilaian klinis. Untuk keluhan yang mengganggu,
+                hubungi konselor atau tenaga kesehatan profesional.
+            </p>
+        </div>
+    </div>
 </section>
 
-<section class="flow">
-    <h2>How data moves through the system</h2>
-    <ol class="flow__steps">
-        <li>
-            <span class="flow__label">Raw data</span>
-            <p>Source information collected for a project.</p>
+<section class="bg-brand-100/50 px-6 py-16">
+    <div class="mx-auto max-w-6xl">
+        <h2 class="text-center text-3xl font-extrabold text-brand-700">Pondasi untuk Mengatasi Kecemasan</h2>
+        <p class="mx-auto mt-3 max-w-2xl text-center text-brand-900/70">
+            Kenali tingkat kecemasan, pahami pemicunya, dan temukan rekomendasi yang sesuai.
+        </p>
+        <div class="mt-10 grid gap-6 md:grid-cols-3">
+            <article class="rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-lift">
+                <h3 class="text-lg font-bold text-brand-700">Deteksi dan Evaluasi</h3>
+                <p class="mt-2 text-sm text-brand-900/75">Kuesioner terstruktur untuk memahami kondisi dan tantangan yang dihadapi siswa.</p>
+            </article>
+            <article class="rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-lift">
+                <h3 class="text-lg font-bold text-brand-700">Visualisasi Hasil</h3>
+                <p class="mt-2 text-sm text-brand-900/75">Hasil ditampilkan sebagai peringkat dan rincian nilai per kriteria yang mudah dibaca.</p>
+            </article>
+            <article class="rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-lift">
+                <h3 class="text-lg font-bold text-brand-700">Rekomendasi Terarah</h3>
+                <p class="mt-2 text-sm text-brand-900/75">Saran awal yang relevan, mulai dari pengelolaan waktu dan kebiasaan sehat hingga dukungan konseling.</p>
+            </article>
+        </div>
+    </div>
+</section>
+
+<section class="mx-auto max-w-6xl px-6 py-16">
+    <span class="rounded-full bg-brand-100 px-3 py-1 text-xs font-bold uppercase text-brand-700">Langkah sederhana</span>
+    <h2 class="mt-3 text-3xl font-extrabold text-brand-700">Cara Kerja Turu Dulu</h2>
+    <ol class="mt-8 grid gap-6 md:grid-cols-3">
+        <li class="rounded-2xl border border-brand-100 bg-brand-100/60 p-6 shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-lift">
+            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-500 font-bold text-white">1</span>
+            <h3 class="mt-4 text-lg font-bold text-brand-700">Isi Kuesioner Singkat</h3>
+            <p class="mt-2 text-sm text-brand-900/75">Jawab pertanyaan seputar hal yang sering memicu kecemasan siswa.</p>
         </li>
-        <li>
-            <span class="flow__label">Processing</span>
-            <p>Explicit, reproducible preparation into a validated dataset.</p>
+        <li class="rounded-2xl border border-brand-100 bg-brand-100/60 p-6 shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-lift">
+            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-500 font-bold text-white">2</span>
+            <h3 class="mt-4 text-lg font-bold text-brand-700">Proses & Peringkat</h3>
+            <p class="mt-2 text-sm text-brand-900/75">Sistem memproses data dengan metode SAW dan menyusun peringkat opsi penanganan.</p>
         </li>
-        <li>
-            <span class="flow__label">SAW calculation</span>
-            <p>Deterministic scoring against defined criteria and weights.</p>
-        </li>
-        <li>
-            <span class="flow__label">Ranking</span>
-            <p>A recommendation, presented with enough context to understand it.</p>
+        <li class="rounded-2xl border border-brand-100 bg-brand-100/60 p-6 shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-lift">
+            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-500 font-bold text-white">3</span>
+            <h3 class="mt-4 text-lg font-bold text-brand-700">Terapkan Rekomendasi</h3>
+            <p class="mt-2 text-sm text-brand-900/75">Gunakan hasilnya sebagai dasar langkah awal, dan konsultasikan bila diperlukan.</p>
         </li>
     </ol>
+</section>
+
+<section class="mx-auto max-w-6xl px-6">
+    <div class="rounded-3xl bg-brand-500 px-8 py-14 text-center text-white shadow-lift">
+        <h2 class="text-3xl font-extrabold md:text-4xl">Kecemasan harus dihadapi!</h2>
+        <p class="mx-auto mt-3 max-w-xl text-white/90">Hanya butuh beberapa menit untuk mengetahui langkah awal yang bisa kamu ambil.</p>
+        <a href="{% url 'core:assessment' %}"
+           class="mt-8 inline-flex rounded-full bg-brand-300 px-8 py-3.5 font-bold uppercase text-brand-900 shadow-soft hover:brightness-105 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/60">
+            Cek Sekarang →
+        </a>
+    </div>
 </section>
 {% endblock %}

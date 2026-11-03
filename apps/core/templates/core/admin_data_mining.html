@@ -1,0 +1,291 @@
+{% extends "portal_base.html" %}
+{% load static core_extras %}
+{% block title %}Data Mining - Turu Dulu{% endblock %}
+
+
+{% block content %}
+{# Header #}
+<section class="relative overflow-hidden rounded-3xl border border-brand-100 bg-surface p-8 shadow-soft">
+    <div class="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-brand-100 blur-3xl" aria-hidden="true"></div>
+    <div class="relative max-w-2xl">
+        <h1 class="text-4xl font-extrabold leading-tight text-brand-700 md:text-5xl">Data Mining &amp; Pelatihan Bobot SPK</h1>
+        <p class="mt-4 text-sm leading-relaxed text-brand-900/80 md:text-base">
+            Unggah dataset, latih model Random Forest untuk menghasilkan bobot data, bandingkan dengan bobot pakar, dan aktifkan versi parameter SPK.
+        </p>
+    </div>
+</section>
+
+{# Step 1: Unggah Dataset #}
+<section class="mt-6 rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+    <div class="flex items-center gap-3">
+        <span class="h-2.5 w-2.5 rounded-full bg-brand-700" aria-hidden="true"></span>
+        <h2 class="text-lg font-bold text-brand-700">1. Unggah Dataset</h2>
+    </div>
+    <div class="mt-4 grid gap-4 md:grid-cols-2">
+        <div>
+            <form id="upload-form" enctype="multipart/form-data" class="rounded-xl border border-dashed border-brand-300/70 bg-brand-50/40 p-6 text-center">
+                {% csrf_token %}
+                <input type="file" id="dataset-file" name="file" accept=".csv" class="hidden">
+                <div class="flex flex-col items-center gap-2">
+                    <svg class="h-10 w-10 text-brand-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 21h14"/></svg>
+                    <p class="text-sm font-semibold text-brand-900">Tarik &amp; lepas file CSV atau klik untuk pilih</p>
+                    <p class="text-xs text-brand-900/70">Maks 10 MB, format .CSV</p>
+                    <button type="button" id="pick-file" class="mt-2 rounded-full border border-brand-300/70 bg-white px-4 py-2 text-sm font-semibold text-brand-700">Pilih File</button>
+                </div>
+                <p id="upload-filename" class="mt-2 text-xs text-brand-900/70"></p>
+                <button type="submit" class="mt-4 rounded-full bg-brand-300 px-5 py-2.5 text-sm font-bold text-brand-900 shadow-soft">Unggah</button>
+            </form>
+        </div>
+        <div>
+            <div class="rounded-xl border border-brand-100">
+                <div class="bg-brand-100 px-4 py-3 text-xs font-bold uppercase tracking-wide text-brand-700">Daftar Dataset</div>
+                <div class="divide-y divide-brand-100 max-h-64 overflow-auto">
+                    {% for ds in datasets %}
+                    <div class="flex items-center justify-between px-4 py-3">
+                        <div>
+                            <p class="text-sm font-semibold text-brand-900">{{ ds.name }}</p>
+                            <p class="text-xs text-brand-900/70">{{ ds.row_count }} baris &middot; {{ ds.original_filename }}</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <a href="?dataset={{ ds.id }}" class="rounded-full border border-brand-300/70 px-3 py-1 text-xs font-semibold text-brand-700">Pilih</a>
+                            <button type="button" data-action="delete-dataset" data-dataset-id="{{ ds.id }}" class="rounded-full border border-red-200 px-3 py-1 text-xs font-semibold text-red-600">Hapus</button>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="px-4 py-4 text-sm text-brand-900/70">Belum ada dataset.</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+{# Step 2: Pratinjau Data #}
+<section class="mt-6 rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+    <div class="flex items-center gap-3">
+        <span class="h-2.5 w-2.5 rounded-full bg-brand-700" aria-hidden="true"></span>
+        <h2 class="text-lg font-bold text-brand-700">2. Pratinjau Data</h2>
+    </div>
+    {% if selected_dataset %}
+    <div class="mt-4 flex flex-wrap items-center gap-3">
+        <span class="rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">{{ selected_dataset.name }}</span>
+        <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100">Baris: {{ selected_dataset.row_count }}</span>
+        <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100">Kolom: {{ selected_dataset.columns|length }}</span>
+        <span class="rounded-full bg-brand-50 px-3 py-1 text-xs text-brand-700 border border-brand-200">Preprocessing: validasi dasar — pembersihan belum diterapkan</span>
+    </div>
+    <div class="mt-4 grid gap-3 md:grid-cols-4">
+        <div class="rounded-xl border border-brand-100 p-3 text-center">
+            <p class="text-xs text-brand-900/70">Duplikasi</p>
+            <p class="text-lg font-bold text-brand-700">{{ selected_dataset.profile.duplicate_count|default:0 }}</p>
+        </div>
+        <div class="rounded-xl border border-brand-100 p-3 text-center">
+            <p class="text-xs text-brand-900/70">Missing (total)</p>
+            <p class="text-lg font-bold text-brand-700">-</p>
+        </div>
+        <div class="rounded-xl border border-brand-100 p-3 text-center">
+            <p class="text-xs text-brand-900/70">Out of range</p>
+            <p class="text-lg font-bold text-brand-700">-</p>
+        </div>
+        <div class="rounded-xl border border-brand-100 p-3 text-center">
+            <p class="text-xs text-brand-900/70">Status</p>
+            <p class="text-lg font-bold text-brand-700">{{ selected_dataset.status }}</p>
+        </div>
+    </div>
+    {% if selected_dataset.profile.warnings %}
+    <div class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+        <p class="text-xs font-semibold text-amber-800">Peringatan</p>
+        <ul class="mt-1 text-xs text-amber-800 list-disc list-inside">
+            {% for w in selected_dataset.profile.warnings %}<li>{{ w }}</li>{% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+    <div class="mt-4 overflow-x-auto rounded-xl border border-brand-100">
+        <table class="w-full text-left text-xs">
+            <thead class="bg-brand-100 text-brand-700">
+                <tr>
+                    {% for c in selected_dataset.columns %}
+                    <th class="px-3 py-2">{{ c }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-brand-100">
+                {% for row in selected_dataset.preview %}
+                <tr>
+                    {% for c in selected_dataset.columns %}
+                    <td class="px-3 py-1.5">{{ row|get_item:c }}</td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="mt-3 text-sm text-brand-900/70">Pilih dataset terlebih dahulu.</p>
+    {% endif %}
+</section>
+
+{# Step 3: Latih Model #}
+<section class="mt-6 rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+    <div class="flex items-center gap-3">
+        <span class="h-2.5 w-2.5 rounded-full bg-brand-700" aria-hidden="true"></span>
+        <h2 class="text-lg font-bold text-brand-700">3. Latih Model</h2>
+    </div>
+    <div class="mt-4 flex flex-wrap items-center gap-3">
+        <label class="text-sm text-brand-900">Alpha</label>
+        <select id="alpha-select" class="rounded-xl border border-brand-300/60 bg-white px-3 py-2 text-sm">
+            <option value="auto">Auto</option>
+            <option value="0">0</option>
+            <option value="0.3">0.3</option>
+            <option value="0.5">0.5</option>
+        </select>
+        <label class="text-sm text-brand-900">n_estimators</label>
+        <input id="n-estimators" type="number" value="400" class="rounded-xl border border-brand-300/60 bg-white px-3 py-2 text-sm w-24">
+        {% if selected_dataset %}
+        <button type="button" id="train-btn" data-dataset-id="{{ selected_dataset.id }}" class="rounded-full bg-brand-300 px-5 py-2.5 text-sm font-bold text-brand-900 shadow-soft">Latih Model</button>
+        {% endif %}
+    </div>
+
+    <div class="mt-4">
+        <label class="text-sm text-brand-900">Versi Parameter</label>
+        <select id="param-select" class="rounded-xl border border-brand-300/60 bg-white px-3 py-2 text-sm">
+            {% for pv in param_versions %}
+            <option value="{{ pv.id }}" {% if selected_param and pv.id == selected_param.id %}selected{% endif %}>
+                {{ pv.version }} {% if pv.is_legacy %}(Legacy){% else %}(RF){% endif %}{% if pv.is_active %} - Aktif{% endif %}{% if pv.training_status == "pending" %} - Melatih…{% endif %}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    {# Training progress (shown while the background training runs) #}
+    <div id="train-loading" class="mt-4 hidden">
+        <div class="flex items-center gap-3">
+            <div class="h-2 flex-1 overflow-hidden rounded-full bg-brand-100">
+                <div id="train-progress" class="h-full rounded-full bg-brand-700 transition-all duration-500" style="width: 5%"></div>
+            </div>
+            <span id="train-status-text" class="text-xs font-semibold text-brand-700">Melatih model&hellip;</span>
+        </div>
+        <p class="mt-1 text-xs text-brand-900/70">Pelatihan berjalan di latar belakang. Anda tetap dapat menggunakan halaman ini; hasil akan muat otomatis tanpa memuat ulang halaman.</p>
+    </div>
+
+    {% if selected_param %}
+    <div class="mt-4 rounded-xl border border-brand-100 p-4">
+        <div id="param-badges" class="flex flex-wrap items-center gap-2">
+            <span class="rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">{{ selected_param.version }}</span>
+            {% if selected_param.is_legacy %}<span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">Versi lama (Pearson)</span>{% else %}<span class="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">Random Forest</span>{% endif %}
+            <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100">n={{ selected_param.n_samples }}</span>
+            <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100">alpha={{ selected_param.alpha }}</span>
+            <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100">method={{ selected_param.method }}</span>
+        </div>
+        {% if not selected_param.is_legacy and selected_param.model_report %}
+        <div class="mt-4" id="fi-section">
+            <p class="text-sm font-semibold text-brand-700">Feature Importances (RF)</p>
+            <p class="text-xs text-brand-900/70 mt-0.5">Seberapa besar pengaruh tiap faktor terhadap skor kecemasan menurut model.</p>
+            <div id="fi-bars" class="mt-2 grid gap-2">
+                {% for k,v in selected_param.model_report.feature_importances.items %}
+                <div class="flex items-center gap-3">
+                    <div class="w-40 text-xs text-brand-900">{{ k }}</div>
+                    <progress value="{{ v }}" max="1" class="h-2 flex-1 accent-brand-700"></progress>
+                    <div class="w-16 text-xs text-right text-brand-900">{{ v|floatformat:4 }}</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="mt-4" id="metrics-section">
+            <p class="text-sm font-semibold text-brand-700">Metrik Validasi</p>
+            <p class="text-xs text-brand-900/70 mt-0.5">Angka untuk menilai apakah hasil model layak dipercaya.</p>
+            <div id="metrics-cards" class="mt-2 grid gap-2 md:grid-cols-2">
+                <div class="rounded-xl border border-brand-100 p-3">
+                    <p class="text-xs font-semibold text-brand-700">Random Forest</p>
+                    <p class="text-xs text-brand-900">R²: {{ selected_param.model_report.metrics.random_forest.r2|floatformat:4 }} | MAE: {{ selected_param.model_report.metrics.random_forest.mae|floatformat:4 }} | RMSE: {{ selected_param.model_report.metrics.random_forest.rmse|floatformat:4 }}</p>
+                    <p class="text-xs text-brand-900/70 mt-2">Seberapa akurat model Random Forest memprediksi skor kecemasan. R² makin dekat ke 1 makin baik; MAE &amp; RMSE (rata-rata selisih prediksi) makin kecil makin baik.</p>
+                </div>
+                <div class="rounded-xl border border-brand-100 p-3">
+                    <p class="text-xs font-semibold text-brand-700">Spearman V vs anxiety_score</p>
+                    <p class="text-xs text-brand-900">rho: {{ selected_param.model_report.metrics.spearman_v_anxiety.rho|floatformat:4 }} | p: {{ selected_param.model_report.metrics.spearman_v_anxiety.p_value|floatformat:4 }}</p>
+                    <p class="text-xs text-brand-900/70 mt-2">Uji kecocokan: korelasi antara urutan hasil peringkat dari model (skor V) dengan urutan skor kecemasan asli. Rho makin dekat ke 1 makin baik; p &lt; 0.05 berarti korelasinya bermakna.</p>
+                </div>
+                <div class="rounded-xl border border-brand-100 p-3">
+                    <p class="text-xs font-semibold text-brand-700">Sensitivitas (min rank corr)</p>
+                    <p class="text-xs text-brand-900">{{ selected_param.model_report.metrics.sensitivity_min_rank_corr|floatformat:4 }}</p>
+                    <p class="text-xs text-brand-900/70 mt-2">Uji kestabilan: jika bobot faktor digeser &plusmn;10%, seberapa konsisten urutan peringkatnya. Makin dekat ke 1, semakin stabil model.</p>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+            <p class="text-xs font-semibold text-amber-800">Versi lama (Pearson). Metrik RF tidak tersedia.</p>
+            <p class="text-xs text-amber-800 mt-1">validation_metrics: {{ selected_param.validation_metrics }}</p>
+        </div>
+        {% endif %}
+        <div class="mt-3" id="param-warnings-wrap" {% if not selected_param.warnings %}hidden{% endif %}>
+            <p class="text-xs font-semibold text-brand-700">Peringatan</p>
+            <div id="param-warnings" class="flex flex-wrap gap-2 mt-1">
+                {% for w in selected_param.warnings %}
+                <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">{{ w }}</span>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</section>
+
+{# Step 4: Bobot Pakar #}
+<section class="mt-6 rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+    <div class="flex items-center gap-3">
+        <span class="h-2.5 w-2.5 rounded-full bg-brand-700" aria-hidden="true"></span>
+        <h2 class="text-lg font-bold text-brand-700">4. Bobot Pakar</h2>
+    </div>
+    {% if selected_param %}
+    <div class="mt-3 flex items-center gap-2">
+        <span class="text-sm text-brand-900">Mengedit versi:</span>
+        <span id="editing-version" class="rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">{{ selected_param.version }} {% if selected_param.is_legacy %}(Legacy){% else %}(RF){% endif %}</span>
+    </div>
+    <div id="expert-inputs" class="mt-4 grid gap-3 md:grid-cols-3">
+        {% for k,v in expert_weights.items %}
+        <div class="rounded-xl border border-brand-100 p-3">
+            <label class="text-xs text-brand-900">{{ k }}</label>
+            <input type="number" step="0.01" min="0" data-expert-key="{{ k }}" value="{{ v|floatformat:3 }}" class="mt-1 w-full rounded-xl border border-brand-300/60 bg-white px-3 py-2 text-sm">
+        </div>
+        {% endfor %}
+    </div>
+    <div class="mt-3 flex items-center gap-3">
+        <span class="text-sm text-brand-900">Jumlah:</span>
+        <span id="expert-sum" class="text-sm font-semibold text-brand-700">-</span>
+        <button type="button" id="recompute-btn" data-action="recompute-expert" data-param-id="{{ selected_param.id }}" class="rounded-full bg-brand-300 px-5 py-2.5 text-sm font-bold text-brand-900 shadow-soft">Hitung Ulang</button>
+    </div>
+    <div class="mt-4 overflow-x-auto rounded-xl border border-brand-100">
+        <table class="w-full text-left text-xs">
+            <thead class="bg-brand-100 text-brand-700">
+                <tr><th class="px-3 py-2">Faktor</th><th class="px-3 py-2">weights_data</th><th class="px-3 py-2">weights_expert</th><th class="px-3 py-2">weights_final</th></tr>
+            </thead>
+            <tbody id="weights-table-body" class="divide-y divide-brand-100">
+                {% for k,v in selected_param.weights_final.items %}
+                <tr>
+                    <td class="px-3 py-1.5">{{ k }}</td>
+                    <td class="px-3 py-1.5">{{ selected_param.weights_data|get_item:k|floatformat:4 }}</td>
+                    <td class="px-3 py-1.5">{{ selected_param.weights_expert|get_item:k|floatformat:4 }}</td>
+                    <td class="px-3 py-1.5">{{ v|floatformat:4 }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div id="activate-area" class="mt-4 border-t border-brand-100 pt-4">
+        {% if not selected_param.is_active %}
+        <button type="button" id="activate-btn" data-action="activate-param" data-param-id="{{ selected_param.id }}" class="rounded-full bg-brand-300 px-5 py-2.5 text-sm font-bold text-brand-900 shadow-soft">Aktifkan</button>
+        {% else %}
+        <span class="rounded-full bg-brand-100 px-4 py-2 text-sm font-semibold text-brand-700">Sudah Aktif</span>
+        {% endif %}
+    </div>
+    {% else %}
+    <p class="mt-3 text-sm text-brand-900/70">Tidak ada versi parameter.</p>
+    {% endif %}
+</section>
+
+{{ mining_urls|json_script:"mining-urls" }}
+{{ factor_url_template|json_script:"factor-url" }}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'js/admin_data_mining.js' %}"></script>
+{% endblock %}

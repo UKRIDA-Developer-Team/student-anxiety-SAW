@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Feedback - Turu Dulu{% endblock %}
+
+{% block content %}
+<form id="feedback-form" data-submit-url="{{ submit_url }}" novalidate class="mx-auto max-w-3xl space-y-6 px-4 py-10">
+    {% csrf_token %}
+    <section class="rounded-2xl border border-brand-100 bg-surface p-8 shadow-soft">
+        <span class="rounded-full bg-brand-100 px-3 py-1 text-xs font-bold uppercase text-brand-700">Suara Pengguna</span>
+        <h1 class="mt-4 text-3xl font-extrabold text-brand-700">Kuesioner Umpan Balik & Masukan</h1>
+        <p class="mt-2 text-brand-900/70">Masukan dan saran Anda sangat berharga bagi penyempurnaan Turu Dulu.</p>
+        <p id="form-message" class="mt-4 hidden rounded-lg px-4 py-3 text-sm" role="alert"></p>
+    </section>
+
+    <section class="rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+        <h2 class="text-lg font-bold text-brand-700">Identitas (Opsional)</h2>
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            <label class="text-xs font-bold uppercase">Nama / Panggilan
+                <input type="text" name="name" maxlength="100" class="mt-1 w-full rounded-lg border border-brand-100 px-3 py-2 text-sm normal-case font-normal focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/40">
+            </label>
+            <label class="text-xs font-bold uppercase">Email (untuk balasan)
+                <input type="email" name="email" maxlength="150" class="mt-1 w-full rounded-lg border border-brand-100 px-3 py-2 text-sm normal-case font-normal focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/40">
+            </label>
+        </div>
+    </section>
+
+    <section class="rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+        <fieldset class="field-group" data-field="category">
+            <legend class="text-lg font-bold text-brand-700">Pilih Kategori Masukan</legend>
+            <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                {% for c in categories %}
+                <label class="cursor-pointer">
+                    <input type="radio" name="category" value="{{ c.value }}" class="peer sr-only">
+                    <span class="block rounded-lg border border-brand-100 px-4 py-3 text-sm transition hover:border-brand-500 peer-checked:border-brand-500 peer-checked:bg-brand-100 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500">{{ c.label }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </fieldset>
+    </section>
+
+    <section class="rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+        <fieldset class="field-group" data-field="rating">
+            <legend class="text-lg font-bold text-brand-700">Bagaimana kepuasan Anda menggunakan Turu Dulu?</legend>
+            <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                {% for r in ratings %}
+                <label class="cursor-pointer">
+                    <input type="radio" name="rating" value="{{ r.value }}" class="peer sr-only">
+                    <span class="block rounded-lg border border-brand-100 px-4 py-3 text-sm transition hover:border-brand-500 peer-checked:border-brand-500 peer-checked:bg-brand-100 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500">{{ r.label }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </fieldset>
+    </section>
+
+    <section class="rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+        <div class="flex items-center justify-between">
+            <label for="message" class="text-lg font-bold text-brand-700">Tuliskan Saran dan Masukan Anda</label>
+            <span class="text-xs font-semibold"><span id="char-count">0</span> / 500</span>
+        </div>
+        <textarea id="message" name="message" rows="5" maxlength="500" placeholder="Tuliskan saran dan masukan Anda di sini..."
+                  class="mt-4 w-full rounded-lg border border-brand-100 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/40"></textarea>
+    </section>
+
+    <section class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft">
+        <button type="button" id="reset-btn" class="rounded-full border-2 border-brand-700 px-6 py-3 font-semibold text-brand-700 hover:bg-brand-50">Reset Formulir</button>
+        <button type="submit" id="submit-btn" class="rounded-full bg-brand-300 px-6 py-3 font-bold shadow-soft hover:bg-brand-500 hover:text-white disabled:opacity-60">Kirim Umpan Balik</button>
+    </section>
+</form>
+{% endblock %}
+
+{% block extra_scripts %}{% load static %}<script src="{% static 'js/feedback.js' %}"></script>{% endblock %}
