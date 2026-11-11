@@ -30,7 +30,7 @@
                     <svg class="h-10 w-10 text-brand-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 21h14"/></svg>
                     <p class="text-sm font-semibold text-brand-900">Tarik &amp; lepas file CSV atau klik untuk pilih</p>
                     <p class="text-xs text-brand-900/70">Maks 10 MB, format .CSV</p>
-                    <button type="button" id="pick-file" class="mt-2 rounded-full border border-brand-300/70 bg-white px-4 py-2 text-sm font-semibold text-brand-700 dark:text-brand-100">Pilih File</button>
+                    <button type="button" id="pick-file" class="mt-2 rounded-full border border-brand-300/70 bg-white px-4 py-2 text-sm font-semibold text-brand-700 dark:text-black">Pilih File</button>
                 </div>
                 <p id="upload-filename" class="mt-2 text-xs text-brand-900/70"></p>
                 <button type="submit" class="mt-4 rounded-full bg-brand-300 px-5 py-2.5 text-sm font-bold text-brand-900 shadow-soft">Unggah</button>
@@ -69,8 +69,8 @@
     {% if selected_dataset %}
     <div class="mt-4 flex flex-wrap items-center gap-3">
         <span class="rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">{{ selected_dataset.name }}</span>
-        <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100 dark:text-brand-100">Baris: {{ selected_dataset.row_count }}</span>
-        <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100 dark:text-brand-100">Kolom: {{ selected_dataset.columns|length }}</span>
+        <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100 dark:text-black">Baris: {{ selected_dataset.row_count }}</span>
+        <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100 dark:text-black">Kolom: {{ selected_dataset.columns|length }}</span>
         <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100 dark:text-brand-700 dark:bg-brand-100">Preprocessing: validasi dasar — pembersihan belum diterapkan</span>
     </div>
     <div class="mt-4 grid gap-3 md:grid-cols-4">
@@ -139,7 +139,7 @@
             <option value="0.5">0.5</option>
         </select>
         <label class="text-sm text-brand-900">n_estimators</label>
-        <input id="n-estimators" type="number" value="400" class="rounded-xl border border-brand-300/60 bg-white px-3 py-2 text-sm w-24 dark:text-brand-100">
+        <input id="n-estimators" type="number" value="400" class="rounded-xl border border-brand-300/60 bg-white px-3 py-2 text-sm w-24 dark:text-black">
         {% if selected_dataset %}
         <button type="button" id="train-btn" data-dataset-id="{{ selected_dataset.id }}" class="rounded-full bg-brand-300 px-5 py-2.5 text-sm font-bold text-brand-900 shadow-soft">Latih Model</button>
         {% endif %}
@@ -172,9 +172,9 @@
         <div id="param-badges" class="flex flex-wrap items-center gap-2">
             <span class="rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">{{ selected_param.version }}</span>
             {% if selected_param.is_legacy %}<span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">Versi lama (Pearson)</span>{% else %}<span class="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">Random Forest</span>{% endif %}
-            <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100">n={{ selected_param.n_samples }}</span>
-            <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100">alpha={{ selected_param.alpha }}</span>
-            <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100">method={{ selected_param.method }}</span>
+            <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100 dark:text-black">n={{ selected_param.n_samples }}</span>
+            <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100 dark:text-black">alpha={{ selected_param.alpha }}</span>
+            <span class="rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100 dark:text-black">method={{ selected_param.method }}</span>
         </div>
         {% if not selected_param.is_legacy and selected_param.model_report %}
         <div class="mt-4" id="fi-section">
@@ -244,7 +244,7 @@
         {% for k,v in expert_weights.items %}
         <div class="rounded-xl border border-brand-100 p-3">
             <label class="text-xs text-brand-900">{{ k }}</label>
-            <input type="number" step="0.01" min="0" data-expert-key="{{ k }}" value="{{ v|floatformat:3 }}" class="mt-1 w-full rounded-xl border border-brand-300/60 bg-white px-3 py-2 text-sm">
+            <input type="number" step="0.01" min="0" data-expert-key="{{ k }}" value="{{ v|floatformat:3 }}" class="mt-1 w-full rounded-xl border border-brand-300/60 bg-white px-3 py-2 text-sm dark:text-black">
         </div>
         {% endfor %}
     </div>
