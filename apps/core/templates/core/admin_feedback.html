@@ -52,33 +52,39 @@
 
 {# Filter #}
 <form id="feedback-filter" method="get" action="{% url 'core:admin_feedback' %}"
-      class="mt-6 grid gap-3 rounded-2xl border border-brand-100 bg-brand-100/60 p-4 md:grid-cols-[1fr_15rem_15rem]">
+      class="mt-6 grid gap-3 rounded-2xl border border-brand-100 bg-brand-100/60 p-4 md:grid-cols-[1fr_16rem_16rem]">
     <label class="relative flex items-center">
         <span class="sr-only">Cari masukan</span>
-        <svg class="pointer-events-none absolute left-4 h-4 w-4 text-brand-700/60 dark:text-brand-900/70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <svg class="pointer-events-none absolute left-4 h-4 w-4 text-brand-700/70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input type="search" name="q" value="{{ q }}"
                placeholder="Cari nama pengirim, email, isi saran, atau kendala..."
-               class="w-full rounded-xl border border-brand-300/60 bg-surface py-3 pl-11 pr-4 text-sm text-brand-900 placeholder:text-brand-900/45 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
+               class="h-12 w-full rounded-xl border border-brand-300/60 bg-surface pl-11 pr-4 text-sm text-brand-900 placeholder:text-brand-900/45 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
     </label>
 
     <label class="sr-only" for="filter-kategori">Kategori masukan</label>
-    <select id="filter-kategori" name="kategori" data-autosubmit
-            class="w-full rounded-xl border border-brand-300/60 bg-surface px-4 py-3 text-sm text-brand-900 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
-        {% for value, label in kategori_options %}
-        <option value="{{ value }}" {% if value == kategori %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-    </select>
+    <div class="relative">
+        <select id="filter-kategori" name="kategori" data-autosubmit
+                class="h-12 w-full cursor-pointer appearance-none rounded-xl border border-brand-300/60 bg-surface py-0 pl-4 pr-11 text-sm text-brand-900 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
+            {% for value, label in kategori_options %}
+            <option value="{{ value }}" {% if value == kategori %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <svg class="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-900/70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </div>
 
     <label class="sr-only" for="filter-kepuasan">Tingkat kepuasan</label>
-    <select id="filter-kepuasan" name="kepuasan" data-autosubmit
-            class="w-full rounded-xl border border-brand-300/60 bg-surface px-4 py-3 text-sm text-brand-900 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
-        {% for value, label in kepuasan_options %}
-        <option value="{{ value }}" {% if value == kepuasan %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-    </select>
+    <div class="relative">
+        <select id="filter-kepuasan" name="kepuasan" data-autosubmit
+                class="h-12 w-full cursor-pointer appearance-none rounded-xl border border-brand-300/60 bg-surface py-0 pl-4 pr-11 text-sm text-brand-900 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-700/25">
+            {% for value, label in kepuasan_options %}
+            <option value="{{ value }}" {% if value == kepuasan %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <svg class="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-900/70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </div>
 
     <noscript>
-        <button type="submit" class="rounded-xl bg-brand-300 px-4 py-3 text-sm font-bold text-brand-900">Terapkan</button>
+        <button type="submit" class="h-12 rounded-xl bg-brand-300 px-4 text-sm font-bold text-brand-900">Terapkan</button>
     </noscript>
 </form>
 
@@ -96,7 +102,7 @@
     </header>
 
     {% for f in page_obj %}
-    <article class="border-t border-brand-100 px-6 py-5 {% if f.kategori == 'bug' %}bg-amber-50/70{% endif %}">
+        <article class="border-t border-brand-100 px-6 py-5 {% if f.kategori == 'bug' %}bg-amber-50/70 dark:bg-brand-900/30{% endif %}">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="min-w-0">
                 <p class="font-bold {% if f.anonim %}text-brand-700{% else %}text-brand-900{% endif %}">{{ f.nama }}</p>
@@ -105,7 +111,7 @@
 
             <div class="flex flex-col items-end gap-2">
                 <div class="flex flex-wrap justify-end gap-2">
-                    <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold {{ f.kategori_style }}">{{ f.kategori_label }}</span>
+                    <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold {% if f.kategori == 'bug' %}bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-200{% else %}{{ f.kategori_style }}{% endif %}">{{ f.kategori_label }}</span>
                     {% if f.kepuasan_label %}
                     <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold {{ f.kepuasan_style }}">{{ f.kepuasan_label }}</span>
                     {% endif %}
@@ -117,7 +123,7 @@
             </div>
         </div>
 
-        <blockquote class="mt-4 rounded-xl bg-brand-100/70 p-4 text-sm leading-relaxed text-brand-900">
+        <blockquote class="mt-4 rounded-xl bg-brand-100/70 p-4 text-sm leading-relaxed text-brand-900 ">
             “{{ f.pesan }}”
         </blockquote>
     </article>
@@ -143,7 +149,7 @@
             {% for p in page_window %}
                 {% if p %}
                 <a href="?page={{ p }}{{ filter_qs }}"
-                   class="flex h-9 min-w-9 items-center justify-center rounded-full px-3 text-sm transition {% if p == page_obj.number %}bg-brand-300 font-bold text-brand-900{% else %}bg-white text-brand-700 hover:bg-brand-100{% endif %}"
+                   class="flex h-9 min-w-9 items-center justify-center rounded-full px-3 text-sm transition {% if p == page_obj.number %}bg-brand-300 font-bold text-brand-900{% else %}bg-white font-semibold text-[#1A1A1A] hover:bg-brand-300{% endif %}"
                    {% if p == page_obj.number %}aria-current="page"{% endif %}>{{ p }}</a>
                 {% else %}
                 <span class="px-1 text-brand-900/60" aria-hidden="true">…</span>
