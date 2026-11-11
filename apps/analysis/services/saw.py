@@ -4,22 +4,24 @@ Pure method only.
 """
 from __future__ import annotations
 
-from typing import Any, Iterable, Mapping, Sequence, Union
+from typing import Any, Dict, Iterable, Mapping, Sequence, Tuple, Union
 
 # A "criterion spec" can be a Criterion model instance or a plain dict
 CriterionLike = Any
 
-# 6 risk factors for SAW (Opsi B)
+# Risk factors for SAW (Opsi B), including burnout_score.
 RISK_FACTORS = [
-    "study_hours_per_day",
+    "study_hours",
     "academic_performance",
     "sleep_hours",
     "physical_activity",
+    "burnout_score",
     "financial_stress",
     "family_expectation",
 ]
 
-# Symptoms (excluded from SAW V, go to S)
+# Symptom scales used by S. `burnout_score` is also a default SAW risk factor
+# (see RISK_FACTORS), so it contributes to both V and S.
 SYMPTOMS = ["anxiety_score", "burnout_score", "stress_level"]
 
 
@@ -30,20 +32,27 @@ def _spec(criterion: CriterionLike, attr: str) -> Any:
     return getattr(criterion, attr)
 
 
-# Default fixed ranges for 6 risk factors (can be overridden)
+# Default fixed ranges for risk factors (can be overridden).
 DEFAULT_CRITERION_RANGES = {
-    "study_hours_per_day": (0, 12),
+    "study_hours": (0, 12),
     "academic_performance": (0, 100),
     "sleep_hours": (0, 12),
     "physical_activity": (0, 7),
+    "burnout_score": (0, 10),
     "financial_stress": (1, 5),
     "family_expectation": (1, 5),
-    # Also support alternative names
-    "study_hours": (0, 12),
+    # Legacy alias kept for old datasets/rows.
+    "study_hours_per_day": (0, 12),
 }
 
 
-def normalize(values: Sequence[float], criterion_type: str, min_val: float = None, max_val: float = None, use_fixed_range: bool = None) -> list[float]:
+def normalize(
+    values: Sequence[float],
+    criterion_type: str,
+    min_val: float = None,
+    max_val: float = None,
+    use_fixed_range: bool = None,
+) -> list[float]:
     """
     Normalize one criterion's raw values across all alternatives.
 
@@ -56,37 +65,27 @@ def normalize(values: Sequence[float], criterion_type: str, min_val: float = Non
     if not values:
         return []
 
-    # Try to use fixed ranges if specified
+    # Fixed ranges when requested and bounds are known; otherwise fall back
+    # to the dataset min/max (backward compatible with the old behaviour).
     if use_fixed_range or (min_val is not None and max_val is not None):
         vmin = min_val if min_val is not None else min(values)
         vmax = max_val if max_val is not None else max(values)
-        if vmax == vmin:
-            return [0.0 for _ in values]
-        if criterion_type == "benefit":
-            result = [(v - vmin) / (vmax - vmin) for v in values]
-        elif criterion_type == "cost":
-            result = [(vmax - v) / (vmax - vmin) for v in values]
-        else:
-            raise ValueError(f"Unknown criterion type: {criterion_type!r}")
-        result = [max(0.0, min(1.0, r)) for r in result]
-        return result
-
-    # Fallback to dataset min-max (backward compatible)
-    vmax = max(values)
-    vmin = min(values)
+    else:
+        vmax = max(values)
+        vmin = min(values)
 
     if vmax == vmin:
         return [0.0 for _ in values]
 
+    span = vmax - vmin
     if criterion_type == "benefit":
-        result = [(v - vmin) / (vmax - vmin) for v in values]
+        result = [(v - vmin) / span for v in values]
     elif criterion_type == "cost":
-        result = [(vmax - v) / (vmax - vmin) for v in values]
+        result = [(vmax - v) / span for v in values]
     else:
         raise ValueError(f"Unknown criterion type: {criterion_type!r}")
 
-    result = [max(0.0, min(1.0, r)) for r in result]
-    return result
+    return [max(0.0, min(1.0, r)) for r in result]
 
 
 normalize_fixed_range = normalize
@@ -96,7 +95,7 @@ def run_saw(
     alternatives: Sequence[Mapping[str, Any]],
     criteria: Sequence[CriterionLike],
     use_fixed_ranges: bool = True,
-    criterion_ranges: Dict[str, tuple] = None,
+    criterion_ranges: Dict[str, Tuple[float, float]] = None,
 ) -> dict:
     """
     Core SAW computation, shared by both entry points below.

@@ -39,7 +39,7 @@
             <div>
                 <p class="text-xs font-bold uppercase tracking-wide text-brand-700">Indeks Kepuasan Rata-rata</p>
                 <p class="mt-5 flex items-baseline gap-2 text-3xl font-extrabold text-brand-900">
-                    {{ indeks_kepuasan|floatformat:"1" }}
+                    {% if indeks_kepuasan is not None %}{{ indeks_kepuasan|floatformat:"1" }}{% else %}-{% endif %}
                     <span class="text-base font-semibold text-brand-700">/ 5.0</span>
                 </p>
             </div>

@@ -14,8 +14,8 @@
     "pk": 1,
     "fields": {
       "project": 1,
-      "name": "study_hours_per_day",
-      "display_name": "Study hours per day",
+      "name": "study_hours",
+      "display_name": "Study hours",
       "type": "benefit",
       "weight": 0.1111111111111111,
       "order": 1

@@ -1,4 +1,6 @@
 import json
+import logging
+
 from django.db import models, transaction
 from django.utils.text import slugify
 from rest_framework import status
@@ -11,9 +13,34 @@ from apps.analysis.models import FactorSetting
 from apps.analysis.services import saw
 from apps.core.models import Question, QuestionOption, QuestionSection
 
+logger = logging.getLogger(__name__)
+
 
 FACTOR_KEYS = set(getattr(saw_services.saw, "RISK_FACTORS", []))
 SYMPTOM_KEYS = {"anxiety", "burnout", "stress"}
+
+
+def _factor_settings_map():
+    """Peta factor_key -> criterion_type. Satu query untuk seluruh permintaan."""
+    try:
+        return {fs.factor_key: fs.criterion_type for fs in FactorSetting.objects.all()}
+    except Exception:
+        return {}
+
+
+def _payload_from_request(request):
+    """Baca payload JSON dari request (data DRF atau body mentah)."""
+    payload = getattr(request, "data", None)
+    if payload is None and hasattr(request, "body"):
+        body = request.body
+        if isinstance(body, bytes):
+            try:
+                payload = json.loads(body)
+            except Exception:
+                payload = {}
+        else:
+            payload = body
+    return payload
 
 
 class FactorSettingView(APIView):
@@ -38,21 +65,12 @@ class QuestionListCreateView(APIView):
 
     def get(self, request):
         questions = Question.objects.select_related("section").prefetch_related("options").order_by("order", "id")
-        results = [_question_to_dict(q) for q in questions]
+        factor_settings = _factor_settings_map()
+        results = [_question_to_dict(q, factor_settings) for q in questions]
         return Response({"count": len(results), "results": results}, status=status.HTTP_200_OK)
 
     def post(self, request):
-        payload = getattr(request, "data", None)
-        if payload is None and hasattr(request, "body"):
-            body = request.body
-            if isinstance(body, bytes):
-                try:
-                    payload = json.loads(body)
-                except Exception:
-                    payload = {}
-            else:
-                payload = body
-        resp = _create_or_update_question(payload)
+        resp = _create_or_update_question(_payload_from_request(request))
         return resp
 
 
@@ -64,30 +82,20 @@ class QuestionDetailView(APIView):
             question = Question.objects.get(code=code)
         except Question.DoesNotExist:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        payload = getattr(request, "data", None)
-        if payload is None and hasattr(request, "body"):
-            body = request.body
-            if isinstance(body, bytes):
-                try:
-                    payload = json.loads(body)
-                except Exception:
-                    payload = {}
-            else:
-                payload = body
-        resp = _create_or_update_question(payload, question)
+        resp = _create_or_update_question(_payload_from_request(request), question)
         return resp
 
     def delete(self, request, code):
         try:
-            question = Question.objects.get(code=code)
+            Question.objects.get(code=code).delete()
         except Question.DoesNotExist:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        with transaction.atomic():
-            question.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-def _question_to_dict(q):
+def _question_to_dict(q, factor_settings=None):
+    if factor_settings is None:
+        factor_settings = _factor_settings_map()
     options = []
     for opt in q.options.all().order_by("order", "id"):
         options.append(
@@ -99,13 +107,8 @@ def _question_to_dict(q):
             }
         )
     criterion_type = None
-    try:
-        if q.question_type == "factor" and q.factor_key and q.factor_key in FACTOR_KEYS:
-            fs = FactorSetting.objects.filter(factor_key=q.factor_key).first()
-            if fs:
-                criterion_type = fs.criterion_type
-    except Exception:
-        criterion_type = None
+    if q.question_type == "factor" and q.factor_key and q.factor_key in FACTOR_KEYS:
+        criterion_type = factor_settings.get(q.factor_key)
     return {
         "id": q.code,
         "no": q.order or 0,
@@ -251,13 +254,10 @@ def _create_or_update_question(payload, question=None):
 
             # Handle criterion type if provided
             if criterion_type is not None and question_type == "factor" and factor_key and factor_key in FACTOR_KEYS:
-                try:
-                    FactorSetting.objects.update_or_create(
-                        factor_key=factor_key,
-                        defaults={"criterion_type": criterion_type},
-                    )
-                except Exception:
-                    pass
+                FactorSetting.objects.update_or_create(
+                    factor_key=factor_key,
+                    defaults={"criterion_type": criterion_type},
+                )
 
 
             # Upsert options A-D
@@ -274,5 +274,9 @@ def _create_or_update_question(payload, question=None):
         result = _question_to_dict(question)
         status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
         return Response(result, status=status_code)
-    except Exception as e:
-        return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    except Exception:
+        logger.exception("Gagal menyimpan pertanyaan")
+        return Response(
+            {"detail": "Gagal menyimpan pertanyaan."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )

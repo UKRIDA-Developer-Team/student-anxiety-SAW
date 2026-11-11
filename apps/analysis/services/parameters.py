@@ -14,12 +14,13 @@ from apps.analysis.services import saw
 
 # Expert weights as per plan (temporary, replace with AHP)
 EXPERT_WEIGHTS = {
-    "study_hours_per_day": 0.12,
-    "academic_performance": 0.12,
-    "sleep_hours": 0.22,
-    "physical_activity": 0.12,
-    "financial_stress": 0.18,
-    "family_expectation": 0.24,
+    "study_hours": 0.10,
+    "academic_performance": 0.10,
+    "sleep_hours": 0.19,
+    "physical_activity": 0.10,
+    "burnout_score": 0.13,
+    "financial_stress": 0.16,
+    "family_expectation": 0.22,
 }
 
 # Alternative names mapping

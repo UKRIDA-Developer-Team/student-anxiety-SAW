@@ -17,8 +17,9 @@ RECOMMENDATION_RULES = {
     "factors": {
         "sleep_hours": "Tidur 7 sampai 9 jam dengan jadwal teratur",
         "physical_activity": "Aktivitas fisik ringan 20 sampai 30 menit, beberapa kali seminggu",
-        "study_hours_per_day": "Pecah belajar menjadi sesi pendek dengan jeda",
+        "study_hours": "Pecah belajar menjadi sesi pendek dengan jeda",
         "academic_performance": "Cari dukungan belajar dari guru mata pelajaran atau guru BK",
+        "burnout_score": "Atur ulang beban tugas dan bicarakan kelelahan dengan guru BK",
         "financial_stress": "Tanyakan beasiswa atau bantuan biaya ke sekolah",
         "family_expectation": "Komunikasikan beban dan harapan, guru BK dapat menjembatani",
     }

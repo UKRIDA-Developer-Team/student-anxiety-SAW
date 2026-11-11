@@ -5,7 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 ### Changed
 - **SAW normalization (breaking change)**: Changed from notebook-style normalization to fixed-range normalization per Opsi B implementation. Benefit criteria: `(x - min) / (max - min)`. Cost criteria: `(max - x) / (max - min)`. Results are clipped to [0,1]. Degenerate cases (all equal) return 0.0 for all alternatives.
-- **SAW scope (Opsi B)**: SAW now only computes score V from 6 risk factors. Symptoms (anxiety_score, burnout_score, stress_level) are separated into symptom status S and handled by decision matrix with safety overrides.
+- **SAW scope (Opsi B)**: SAW computes score V from 7 risk factors: `study_hours`, `academic_performance`, `sleep_hours`, `physical_activity`, `burnout_score`, `financial_stress`, `family_expectation`. `burnout_score` is also used as a predictor in the Random Forest weighting step and remains part of symptom status S. Symptoms (`anxiety_score`, `stress_level`) are handled by the decision matrix with safety overrides.
+- **Column naming**: `study_hours_per_day` is now canonically `study_hours` across SAW, mining, expert weights, labels, and assessment questions. Old datasets using `study_hours_per_day` are accepted through a legacy alias; old saved parameters are migrated with `burnout_score` weight 0 until retrained.
 
 ### Added
 - **ParameterSPK model**: Versioned parameters for data-driven weights, thresholds, and validation metrics. Only one version active at a time.

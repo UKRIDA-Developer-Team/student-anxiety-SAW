@@ -102,7 +102,13 @@ def _persist_assessment_result(request, result, mapped, answers):
 
     factors = (mapped or {}).get("factors") or {}
     symptoms = (mapped or {}).get("symptoms") or {}
-    inputs = {str(k): float(v) for k, v in (answers or {}).items()} if mapped else {}
+    inputs = {}
+    if mapped:
+        for k, v in (answers or {}).items():
+            try:
+                inputs[str(k)] = float(v)
+            except (TypeError, ValueError):
+                continue  # nilai tidak numerik dilewati, sisanya tetap tersimpan
 
     user = request.user if getattr(request, "user", None) and request.user.is_authenticated else None
     try:
@@ -128,6 +134,24 @@ def _persist_assessment_result(request, result, mapped, answers):
         recommendations=result.get("recommendations") or [],
         warnings=result.get("warnings") or [],
     )
+
+
+MAX_ASSESSMENT_RESULTS_IN_SESSION = 10
+
+
+def _store_assessment_in_session(request, session_key, payload):
+    """Simpan hasil asesmen ke sesi (untuk halaman /result/<id>/ publik).
+
+    Jumlah entri dibatasi agar sesi tidak tumbuh tanpa batas: entri terlama
+    dihapus ketika melebihi MAX_ASSESSMENT_RESULTS_IN_SESSION.
+    """
+    keys = list(request.session.get("assessment_run_ids") or [])
+    request.session[session_key] = payload
+    keys.append(session_key)
+    while len(keys) > MAX_ASSESSMENT_RESULTS_IN_SESSION:
+        request.session.pop(keys.pop(0), None)
+    request.session["assessment_run_ids"] = keys
+    request.session.modified = True
 
 
 def map_answers(answers):
@@ -227,8 +251,7 @@ class AssessmentResultView(APIView):
 
         run_id = uuid.uuid4()
         try:
-            request.session[f"assessment_result_{run_id}"] = payload
-            request.session.modified = True
+            _store_assessment_in_session(request, f"assessment_result_{run_id}", payload)
         except Exception:
             # Hasil tetap dikembalikan; hanya tautan /result/<id>/ yang tidak bisa dibuka.
             logger.exception("Gagal menyimpan hasil asesmen ke sesi")

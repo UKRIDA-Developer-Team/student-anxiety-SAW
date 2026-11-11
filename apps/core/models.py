@@ -92,6 +92,12 @@ class Feedback(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-id"]
+        indexes = [
+            # Halaman review feedback: urutan terbaru + filter kategori/kepuasan.
+            models.Index(fields=["created_at"], name="feedback_created_idx"),
+            models.Index(fields=["category", "created_at"], name="feedback_cat_created_idx"),
+            models.Index(fields=["satisfaction"], name="feedback_satisfaction_idx"),
+        ]
 
     def __str__(self):
         return f"Feedback {self.pk} - {self.category}"

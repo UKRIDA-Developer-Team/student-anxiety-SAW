@@ -26,7 +26,7 @@ def test_manual_run_payloads_are_json_serializable(django_user_model):
         project=project, name="sleep_hours", type="cost", weight=0.5, order=1
     )
     study = Criterion.objects.create(
-        project=project, name="study_hours_per_day", type="benefit", weight=0.5, order=2
+        project=project, name="study_hours", type="benefit", weight=0.5, order=2
     )
     student = Alternative.objects.create(project=project, label="Student A")
     AlternativeCriterionValue.objects.create(

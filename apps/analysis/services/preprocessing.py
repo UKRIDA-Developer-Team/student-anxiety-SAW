@@ -13,6 +13,28 @@ import pandas as pd
 from apps.analysis.services import saw
 
 
+# Columns the mining pipeline needs (7 risk factors + regression target).
+REQUIRED_COLUMNS = [*saw.RISK_FACTORS, "anxiety_score"]
+
+# Old datasets may still use the previous column name.
+COLUMN_ALIASES = {
+    "study_hours_per_day": "study_hours",
+}
+
+
+def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Lowercase/strip columns and map legacy aliases to canonical names."""
+    df.columns = [str(c).strip().lower() for c in df.columns]
+    renamed = []
+    for old, new in COLUMN_ALIASES.items():
+        if old in df.columns and new not in df.columns:
+            df.rename(columns={old: new}, inplace=True)
+            renamed.append(f"{old}->{new}")
+    if renamed:
+        df.attrs["legacy_column_aliases"] = renamed
+    return df
+
+
 def read_csv(file_obj_or_path) -> pd.DataFrame:
     """
     Read CSV with UTF-8/BOM tolerance, strip column whitespace, lowercase column names.
@@ -45,9 +67,7 @@ def read_csv(file_obj_or_path) -> pd.DataFrame:
     if df.empty:
         raise ValueError("EMPTY_DATASET")
 
-    # Normalize column names
-    df.columns = [str(c).strip().lower() for c in df.columns]
-    return df
+    return normalize_columns(df)
 
 
 def profile_frame(df: pd.DataFrame) -> dict:
@@ -113,10 +133,15 @@ def profile_frame(df: pd.DataFrame) -> dict:
         preview.append(item)
 
     warnings = []
-    if "anxiety_score" not in [c.lower() for c in columns]:
+    if "anxiety_score" not in columns:
         warnings.append("MISSING_TARGET")
+    missing_required = [c for c in REQUIRED_COLUMNS if c not in columns]
+    if missing_required:
+        warnings.append("MISSING_COLUMNS:" + ",".join(missing_required))
+    for alias in df.attrs.get("legacy_column_aliases", []):
+        warnings.append(f"LEGACY_COLUMN_ALIAS:{alias}")
     # Check for unknown columns vs expected
-    expected = set(saw.RISK_FACTORS) | {"anxiety_score", "burnout_score", "stress_level"}
+    expected = set(REQUIRED_COLUMNS) | {"stress_level"}
     unknown = [c for c in columns if c not in expected]
     if unknown:
         warnings.append("UNKNOWN_COLUMNS")

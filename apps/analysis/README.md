@@ -80,8 +80,8 @@ Dataset-based:
   "source_type": "dataset",
   "dataset_reference": {"source": "data_mining.StudentRecord", "ids": [101, 102]},
   "dataset_rows": [
-    {"id": 101, "study_hours_per_day": 8.0, "academic_performance": 60, "...": "..."},
-    {"id": 102, "study_hours_per_day": 3.0, "academic_performance": 85, "...": "..."}
+    {"id": 101, "study_hours": 8.0, "academic_performance": 60, "...": "..."},
+    {"id": 102, "study_hours": 3.0, "academic_performance": 85, "...": "..."}
   ]
 }
 ```
@@ -107,7 +107,7 @@ Response (both cases): the `AnalysisRun`, including:
   "project": 1,
   "source_type": "dataset",
   "status": "completed",
-  "config_snapshot": [{"id": 1, "name": "study_hours_per_day", "type": "benefit", "weight": 0.111}, "..."],
+  "config_snapshot": [{"id": 1, "name": "study_hours", "type": "benefit", "weight": 0.111}, "..."],
   "result": {
     "ranking": [
       {
@@ -115,8 +115,8 @@ Response (both cases): the `AnalysisRun`, including:
         "label": "Row 101",
         "final_score": 0.71,
         "rank": 1,
-        "normalized_values": {"study_hours_per_day": 1.0, "...": "..."},
-        "weighted_values": {"study_hours_per_day": 0.111, "...": "..."},
+        "normalized_values": {"study_hours": 1.0, "...": "..."},
+        "weighted_values": {"study_hours": 0.111, "...": "..."},
         "urgency_level": "Tinggi",
         "recommendations": [
           {"group": "Konseling", "score": 0.82, "threshold": 0.6},

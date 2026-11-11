@@ -301,9 +301,40 @@ class AdminQuestionsTests(TestCase):
 
 @override_settings(STORAGES=TEST_STORAGES)
 class AdminFeedbackTests(TestCase):
+    """Halaman review feedback membaca langsung dari tabel core.Feedback."""
+
     def setUp(self):
         self.admin = _buat_user("admin", "admin@turudulu.id", is_staff=True)
         self.url = reverse("core:admin_feedback")
+        from django.utils import timezone
+
+        from apps.core.models import Feedback
+
+        # 6 saran (2 halaman), 2 bug, 1 pengalaman bernama, 1 anonim.
+        rows = [
+            {"name": "Budu Santoso", "email": "budu.santoso@email.com",
+             "category": "pengalaman", "satisfaction": "sangat",
+             "message": "Interface nyaman di mata."},
+            {"name": None, "email": None,
+             "category": "pengalaman", "satisfaction": "puas",
+             "message": "Kuesioner simpel."},
+        ] + [
+            {"name": f"Sarah {i}", "email": f"sarah{i}@x.id",
+             "category": "saran", "satisfaction": "cukup",
+             "message": f"Saran fitur {i}."}
+            for i in range(6)
+        ] + [
+            {"name": f"Bug Reporter {i}", "email": f"bug{i}@x.id",
+             "category": "bug", "satisfaction": "kurang",
+             "message": f"Kendala teknis {i}."}
+            for i in range(2)
+        ]
+        for i, row in enumerate(rows):
+            Feedback.objects.create(
+                created_at=timezone.now() - timezone.timedelta(minutes=100 - i),
+                **row,
+            )
+        self.total = len(rows)
 
     def test_tamu_diarahkan_ke_login(self):
         res = self.client.get(self.url)
@@ -315,15 +346,22 @@ class AdminFeedbackTests(TestCase):
         res = self.client.get(self.url)
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "Feedback &amp; Umpan Balik Pengguna")
-        self.assertContains(res, "Budu Santoso")
-        self.assertContains(res, "Responden Anonim")
-        self.assertEqual(res.context["total_masuk"], 428)
+        # Halaman pertama berisi 5 feedback terbaru.
+        self.assertContains(res, "Sarah 5")
+        self.assertContains(res, "Bug Reporter 1")
+        self.assertEqual(res.context["total_masuk"], self.total)
+
+    def test_indeks_kepuasan_dihitung_dari_db(self):
+        self.client.force_login(self.admin)
+        res = self.client.get(self.url)
+        # (sangat 5 + puas 4 + cukup 3*6 + kurang 2*2) / 10 = 3.1
+        self.assertEqual(res.context["indeks_kepuasan"], 3.1)
 
     def test_filter_kategori(self):
         self.client.force_login(self.admin)
         res = self.client.get(self.url, {"kategori": "bug"})
-        self.assertGreater(res.context["total_hasil"], 0)
-        self.assertTrue(all(f["kategori"] == "bug" for f in res.context["page_obj"]))
+        self.assertEqual(res.context["total_hasil"], 2)
+        self.assertTrue(all(f["kategori"] == "bug" for f in res.context["items"]))
 
     def test_pencarian_tanpa_hasil(self):
         self.client.force_login(self.admin)
@@ -334,7 +372,7 @@ class AdminFeedbackTests(TestCase):
     def test_filter_kepuasan_tidak_valid_diabaikan(self):
         self.client.force_login(self.admin)
         res = self.client.get(self.url, {"kepuasan": "xxx"})
-        self.assertEqual(res.context["total_hasil"], 428)
+        self.assertEqual(res.context["total_hasil"], self.total)
 
     def test_pagination_halaman_kedua(self):
         self.client.force_login(self.admin)

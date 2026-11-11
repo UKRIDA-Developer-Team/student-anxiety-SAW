@@ -6,7 +6,8 @@ from apps.analysis.models import Alternative, AlternativeCriterionValue, Criteri
 class ProjectSerializer(serializers.ModelSerializer):
     criteria_count = serializers.IntegerField(source="criteria.count", read_only=True)
     alternatives_count = serializers.IntegerField(source="alternatives.count", read_only=True)
-    owner = serializers.PrimaryKeyRelatedField(read_only=True)
+    # ID pemilik sebagai string agar konsisten dengan field ID (UUID) lain di API.
+    owner = serializers.CharField(source="owner.pk", read_only=True)
 
     class Meta:
         model = Project

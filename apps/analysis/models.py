@@ -204,6 +204,10 @@ class AssessmentResult(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            # Dashboard & halaman hasil mengurutkan/menyaring berdasarkan created_at.
+            models.Index(fields=["created_at"], name="assessment_created_idx"),
+        ]
 
     def __str__(self):
         return f"Assessment {self.id} - {self.decision_category}"
@@ -345,6 +349,10 @@ class ParameterSPK(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            # Pemilihan parameter aktif dipakai pada tiap perhitungan asesmen.
+            models.Index(fields=["is_active"], name="parameterspk_active_idx"),
+        ]
 
     def __str__(self):
         status = "ACTIVE" if self.is_active else "inactive"

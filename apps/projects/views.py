@@ -1,6 +1,8 @@
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status
+from rest_framework.authentication import SessionAuthentication
+from rest_framework.exceptions import NotAuthenticated
 from rest_framework.generics import CreateAPIView, ListCreateAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -11,9 +13,36 @@ from apps.analysis.models import Alternative, AlternativeCriterionValue, Criteri
 from .serializers import AlternativeSerializer, CriterionSerializer, CriterionValueSerializer, ProjectSerializer
 
 
-class ProjectListCreateView(ListCreateAPIView):
+class SessionAuthenticationChallenge(SessionAuthentication):
+    """SessionAuthentication dengan header tantangan WWW-Authenticate.
+
+    DRF menurunkan NotAuthenticated menjadi 403 bila tidak ada authenticator
+    yang menyediakan header tantangan; kelas ini memastikan klien anonim
+    menerima 401 (Unauthorized) sesuai kontrak API.
+    """
+
+    def authenticate_header(self, request):
+        return 'Session realm="api"'
+
+
+class Api401Mixin:
+    """View mixin: klien anonim menerima 401, bukan 403."""
+
+    authentication_classes = [SessionAuthenticationChallenge]
+
+
+class IsAuthenticatedStrict(IsAuthenticated):
+    """Seperti IsAuthenticated, tetapi klien anonim menerima 401, bukan 403."""
+
+    def has_permission(self, request, view):
+        if not super().has_permission(request, view):
+            raise NotAuthenticated()
+        return True
+
+
+class ProjectListCreateView(Api401Mixin, ListCreateAPIView):
     serializer_class = ProjectSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticatedStrict]
 
     def get_queryset(self):
         return Project.objects.filter(owner=self.request.user)
@@ -22,18 +51,18 @@ class ProjectListCreateView(ListCreateAPIView):
         serializer.save(owner=self.request.user)
 
 
-class ProjectDetailView(RetrieveUpdateDestroyAPIView):
+class ProjectDetailView(Api401Mixin, RetrieveUpdateDestroyAPIView):
     serializer_class = ProjectSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticatedStrict]
     lookup_url_kwarg = "project_id"
 
     def get_queryset(self):
         return Project.objects.filter(owner=self.request.user)
 
 
-class ProjectCriteriaView(ListCreateAPIView):
+class ProjectCriteriaView(Api401Mixin, ListCreateAPIView):
     serializer_class = CriterionSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticatedStrict]
     lookup_url_kwarg = "project_id"
 
     def get_project(self):
@@ -46,9 +75,9 @@ class ProjectCriteriaView(ListCreateAPIView):
         serializer.save(project=self.get_project())
 
 
-class ProjectAlternativesView(ListCreateAPIView):
+class ProjectAlternativesView(Api401Mixin, ListCreateAPIView):
     serializer_class = AlternativeSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticatedStrict]
 
     def get_project(self):
         return get_object_or_404(Project, id=self.kwargs["project_id"], owner=self.request.user)
@@ -60,9 +89,9 @@ class ProjectAlternativesView(ListCreateAPIView):
         serializer.save(project=self.get_project())
 
 
-class ProjectValuesView(CreateAPIView):
+class ProjectValuesView(Api401Mixin, CreateAPIView):
     serializer_class = CriterionValueSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticatedStrict]
 
     def post(self, request, *args, **kwargs):
         project = get_object_or_404(Project, id=kwargs["project_id"], owner=request.user)

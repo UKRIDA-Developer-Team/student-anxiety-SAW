@@ -1,8 +1,6 @@
 import os
 from pathlib import Path
 
-import pandas as pd
-
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -13,6 +11,7 @@ from apps.analysis.services import parameters
 from apps.analysis.services.parameters import DEFAULT_THRESHOLDS, EXPERT_WEIGHTS
 from apps.analysis.services import saw
 from apps.analysis.services import mining
+from apps.analysis.services import preprocessing
 
 
 class Command(BaseCommand):
@@ -63,11 +62,7 @@ class Command(BaseCommand):
 
         if csv_path and os.path.exists(csv_path):
             try:
-                try:
-                    df = pd.read_csv(csv_path, encoding='utf-8-sig')
-                except Exception:
-                    df = pd.read_csv(csv_path, encoding='utf-8')
-                df.columns = [str(c).strip().lower() for c in df.columns]
+                df = preprocessing.read_csv(csv_path)
                 source = csv_path
                 self.stdout.write(self.style.SUCCESS(f'Loaded {len(df)} rows from {csv_path}'))
             except Exception as e:
@@ -79,9 +74,11 @@ class Command(BaseCommand):
 
         weights_expert = dict(EXPERT_WEIGHTS)
 
+        model_report = {}
         if df is not None and len(df) > 0:
             try:
                 report = mining.train_weights(df, expert_weights=weights_expert, alpha=alpha_override, n_estimators=n_estimators)
+                model_report = report
                 weights_data = report.get('weights_data', weights_expert)
                 weights_final = report.get('weights_final', weights_expert)
                 alpha = report.get('alpha', alpha_override if alpha_override is not None else 0.5)
@@ -164,14 +161,6 @@ class Command(BaseCommand):
         if dry_run:
             self.stdout.write(self.style.WARNING('DRY RUN - not saving'))
             return
-
-        # Build full model report if we have it
-        model_report = {}
-        try:
-            if df is not None and len(df) > 0:
-                model_report = mining.train_weights(df, expert_weights=weights_expert, alpha=alpha_override, n_estimators=n_estimators)
-        except Exception:
-            model_report = {}
 
         with transaction.atomic():
             param = ParameterSPK.objects.create(
