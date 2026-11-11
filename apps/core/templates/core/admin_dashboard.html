@@ -83,17 +83,22 @@
         </div>
 
         <div class="flex items-center gap-3">
-            <form method="get" class="flex items-center">
+            <form method="get" class="relative">
                 <label class="sr-only" for="klasifikasi">Filter klasifikasi</label>
                 <select id="klasifikasi" name="klasifikasi" data-autosubmit
-                        class="rounded-full border border-brand-300/60 bg-white px-4 py-2 text-sm text-brand-900 focus:outline-none focus:ring-2 focus:ring-brand-500/40">
+                        class="h-10 w-56 cursor-pointer appearance-none rounded-full border border-brand-300/60 bg-white py-0 pl-4 pr-10 text-sm text-brand-900 focus:outline-none focus:ring-2 focus:ring-brand-500/40">
                     {% for value, label in klasifikasi_options %}
                     <option value="{{ value }}" {% if value == klasifikasi %}selected{% endif %}>{{ label }}</option>
                     {% endfor %}
                 </select>
+                <svg class="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-900/70"
+                     viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6"/>
+                </svg>
             </form>
             <a href="{{ request.get_full_path }}" data-keep-scroll
-               class="inline-flex items-center gap-2 rounded-full bg-brand-300 px-4 py-2 text-sm font-bold text-brand-900 transition hover:brightness-105">
+               class="inline-flex h-10 items-center gap-2 rounded-full bg-brand-300 px-5 text-sm font-bold text-brand-900 transition hover:brightness-105">
                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg>
                 Perbarui
             </a>
