@@ -1,8 +1,9 @@
 # Deployment
 
 Target setup: Django 5.2 behind gunicorn, PostgreSQL, WhiteNoise for static
-files. `render.yaml` describes the default Render blueprint; any host that can
-run `build.sh` works the same way.
+files. Two supported targets: **AWS EC2** (Ubuntu + Nginx + systemd; see the
+EC2 section below) and **Render** (`render.yaml` blueprint + Supabase
+Postgres). Any host that can run `build.sh` works the same way.
 
 ## What the app needs
 
@@ -23,7 +24,102 @@ run `build.sh` works the same way.
 `DJANGO_DEBUG=False` also turns on `Secure` session/CSRF cookies and trusts
 `X-Forwarded-Proto` from the host's TLS proxy.
 
-## Render (default)
+## AWS EC2 (current target)
+
+Layout: Ubuntu 24.04, repo at `/opt/student-anxiety-SAW`, app user `deploy`,
+gunicorn as a systemd service (`deploy/saw-dss.service`), Nginx in front
+(`deploy/nginx.conf`), PostgreSQL hosted on **Supabase**. HTTP only (no
+domain yet); the `deploy/` files use `/opt/student-anxiety-SAW` — if you clone
+elsewhere, adjust the paths in both files.
+
+### One-time AWS setup
+
+1. **Launch instance**: Ubuntu Server 24.04 LTS, `t2.micro`/`t3.micro` (free
+   tier), a key pair you control. Security group: inbound **22** (SSH, ideally
+   restricted to your IP) and **80** (HTTP, 0.0.0.0/0).
+2. **Connect** and create the app user:
+   ```bash
+   ssh -i <key>.pem ubuntu@<EC2_PUBLIC_IP>
+   sudo adduser --disabled-password --gecos "" deploy
+   sudo usermod -aG sudo deploy
+   sudo usermod -aG www-data deploy
+   sudo rsync -a ~/.ssh/authorized_keys /home/deploy/.ssh/  # then chown deploy
+   ```
+3. **Add swap** (critical on 1 GB RAM — installing pandas/scipy will OOM without it):
+   ```bash
+   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+   sudo mkswap /swapfile && sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   ```
+4. **Install packages**:
+   ```bash
+   sudo apt update && sudo apt install -y python3.12 python3.12-venv nginx \
+       nodejs npm git
+   ```
+   (Ubuntu 24.04 ships Python 3.12 and Node 18 — both sufficient.)
+
+### One-time app setup
+
+```bash
+sudo mkdir -p /opt/student-anxiety-SAW
+sudo chown deploy:deploy /opt/student-anxiety-SAW
+sudo -iu deploy
+git clone https://github.com/UKRIDA-Developer-Team/student-anxiety-SAW.git /opt/student-anxiety-SAW
+cd /opt/student-anxiety-SAW
+
+cp deploy/.env.production.example .env
+# Edit .env: DJANGO_SECRET_KEY (python3 -c "import secrets; print(secrets.token_urlsafe(64))"),
+# DJANGO_ALLOWED_HOSTS (EC2 public IP + public DNS), DATABASE_URL (Supabase
+# session-pooler string on port 5432).
+
+python3 -m venv .venv
+SKIP_PULL=1 ./deploy/deploy.sh
+```
+
+### Install services
+
+```bash
+sudo cp /opt/student-anxiety-SAW/deploy/saw-dss.service /etc/systemd/system/
+sudo cp /opt/student-anxiety-SAW/deploy/nginx.conf /etc/nginx/sites-available/saw-dss
+sudo ln -s /etc/nginx/sites-available/saw-dss /etc/nginx/sites-enabled/
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo systemctl daemon-reload
+sudo systemctl enable --now saw-dss
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Then create the admin user and smoke test:
+
+```bash
+cd /opt/student-anxiety-SAW && .venv/bin/python manage.py createsuperuser
+```
+
+Open `http://<EC2_PUBLIC_IP>/` and `/assessment`; log in at `/portal/admin/`.
+
+### Updating
+
+Push to GitHub, then on the server:
+
+```bash
+sudo -iu deploy && cd /opt/student-anxiety-SAW && ./deploy/deploy.sh
+```
+
+### EC2-specific caveats
+
+- **HTTP only**: browser shows "not secure" and logins travel unencrypted —
+  acceptable for a demo, not for real student data. Adding a domain + certbot
+  later only requires nginx edits plus `DJANGO_CSRF_TRUSTED_ORIGINS=https://<domain>`
+  and removing `DJANGO_SECURE_SSL_REDIRECT=False`.
+- **1 GB RAM**: gunicorn is capped at 2 workers × 2 threads; first requests
+  can be slow while the instance warms.
+- **Supabase free tier pauses** after ~1 week of inactivity; restore from the
+  Supabase dashboard.
+- **Logs**: `journalctl -u saw-dss -f` (app) and `/var/log/nginx/error.log`.
+- Uploaded CSV datasets live on the instance disk; they survive redeploys
+  (unlike Render) but not instance replacement. S3 storage can be enabled via
+  the `AWS_*` variables if needed.
+
+## Render (alternative)
 
 `render.yaml` creates the web service plus a free Render Postgres and injects
 `DATABASE_URL` from it. Push the repo and create a Blueprint; `build.sh` runs
