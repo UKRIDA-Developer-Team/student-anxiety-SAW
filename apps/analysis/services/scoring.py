@@ -10,10 +10,11 @@ from . import parameters, decision, recommendations, saw
 
 # Factor directions (theory)
 FACTOR_DIRECTIONS = {
-    "study_hours_per_day": "benefit",
+    "study_hours": "benefit",
     "academic_performance": "cost",
     "sleep_hours": "cost",
     "physical_activity": "cost",
+    "burnout_score": "benefit",
     "financial_stress": "benefit",
     "family_expectation": "benefit",
 }
@@ -44,7 +45,7 @@ def compute_saw_score(
     directions: Dict[str, str] = None,
 ) -> Dict[str, Any]:
     """
-    Compute V from 6 risk factors only.
+    Compute V from the configured risk factors (7 by default).
     """
     if weights is None or thresholds is None:
         # Satu kali ambil parameter aktif untuk kedua kebutuhan.

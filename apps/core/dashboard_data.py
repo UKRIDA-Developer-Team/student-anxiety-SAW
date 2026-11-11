@@ -56,10 +56,11 @@ KATEGORI_DARI_KEPUTUSAN = {
 
 # Label faktor risiko SAW untuk popup detail evaluasi.
 RISK_FACTOR_LABELS = {
-    "study_hours_per_day": "Jam Belajar",
+    "study_hours": "Jam Belajar",
     "academic_performance": "Kinerja Akademik",
     "sleep_hours": "Durasi Tidur",
     "physical_activity": "Aktivitas Fisik",
+    "burnout_score": "Kelelahan (Burnout)",
     "financial_stress": "Tekanan Finansial",
     "family_expectation": "Ekspektasi Keluarga",
 }

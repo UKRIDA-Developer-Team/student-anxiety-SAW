@@ -16,7 +16,7 @@ Perlu dikonfirmasi:
 
 ## Asumsi awal (untuk mulai implementasi)
 Berdasarkan rencana dan pola umum:
-- 6 faktor risiko SAW: study_hours_per_day / study_hours, academic_performance, sleep_hours_per_day / sleep_hours, physical_activity, financial_stress, family_expectation
+- 7 faktor risiko SAW: study_hours (alias lama: study_hours_per_day), academic_performance, sleep_hours, physical_activity, burnout_score, financial_stress, family_expectation
 - 3 gejala (keluar dari SAW): anxiety_score (skala 0-21 GAD-7 style?), burnout_score (0-10), stress_level (1-10)
 - Arah: study_hours (benefit - lebih banyak jam belajar bisa berkorelasi positif?), academic_performance (cost - nilai tinggi bisa jadi beban? atau benefit? rencana bilang: study_hours benefit, academic_performance cost, sleep_hours cost, physical_activity cost, financial_stress benefit, family_expectation benefit - perlu dicocokkan dengan teori)
 - self_harm_flag - boolean/flag untuk override O1

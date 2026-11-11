@@ -162,25 +162,21 @@ class MiningParameterDetailView(APIView):
 
 
 def _load_dataset_dataframe(ds):
-    """Load and normalize column names for a stored dataset CSV."""
-    import pandas as pd
-
+    """Load a stored dataset CSV and normalize its column names/aliases."""
     file_path = ds.file.path if hasattr(ds.file, "path") else None
     if file_path and os.path.exists(file_path):
-        try:
-            df = pd.read_csv(file_path, encoding="utf-8-sig")
-        except Exception:
-            df = pd.read_csv(file_path, encoding="utf-8")
-    else:
-        # Read from storage
-        with ds.file.open("r") as f:
-            try:
-                df = pd.read_csv(f, encoding="utf-8-sig")
-            except Exception:
-                f.seek(0)
-                df = pd.read_csv(f, encoding="utf-8")
-    df.columns = [str(c).strip().lower() for c in df.columns]
-    return df
+        return preprocessing.read_csv(file_path)
+    with ds.file.open("rb") as f:
+        return preprocessing.read_csv(f)
+
+
+def _normalized_column_set(columns):
+    """Return stored columns with legacy aliases also counted as canonical."""
+    cols = {str(c).strip().lower() for c in (columns or [])}
+    for old, new in preprocessing.COLUMN_ALIASES.items():
+        if old in cols:
+            cols.add(new)
+    return cols
 
 
 def _train_parameter_in_background(dataset_id, param_id, alpha, n_estimators):
@@ -267,8 +263,13 @@ class MiningDatasetTrainView(APIView):
         # instead of waiting for the background worker to report them.
         # (CSV dibaca sekali oleh worker di latar belakang; tidak perlu
         # dibaca ulang di sini — cukup validasi daftar kolom tersimpan.)
-        if not any(str(c).strip().lower() == "anxiety_score" for c in (ds.columns or [])):
-            return Response({"detail": "Kolom target anxiety_score tidak ditemukan."}, status=status.HTTP_400_BAD_REQUEST)
+        available = _normalized_column_set(ds.columns)
+        missing = [c for c in preprocessing.REQUIRED_COLUMNS if c not in available]
+        if missing:
+            return Response(
+                {"detail": "Kolom wajib tidak ditemukan: " + ", ".join(missing)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         # Create a placeholder parameter row; training continues in the background.
         try:

@@ -9,17 +9,19 @@ from typing import Any, Dict, Iterable, Mapping, Sequence, Tuple, Union
 # A "criterion spec" can be a Criterion model instance or a plain dict
 CriterionLike = Any
 
-# 6 risk factors for SAW (Opsi B)
+# Risk factors for SAW (Opsi B), including burnout_score.
 RISK_FACTORS = [
-    "study_hours_per_day",
+    "study_hours",
     "academic_performance",
     "sleep_hours",
     "physical_activity",
+    "burnout_score",
     "financial_stress",
     "family_expectation",
 ]
 
-# Symptoms (excluded from SAW V, go to S)
+# Symptom scales used by S. `burnout_score` is also a default SAW risk factor
+# (see RISK_FACTORS), so it contributes to both V and S.
 SYMPTOMS = ["anxiety_score", "burnout_score", "stress_level"]
 
 
@@ -30,16 +32,17 @@ def _spec(criterion: CriterionLike, attr: str) -> Any:
     return getattr(criterion, attr)
 
 
-# Default fixed ranges for 6 risk factors (can be overridden)
+# Default fixed ranges for risk factors (can be overridden).
 DEFAULT_CRITERION_RANGES = {
-    "study_hours_per_day": (0, 12),
+    "study_hours": (0, 12),
     "academic_performance": (0, 100),
     "sleep_hours": (0, 12),
     "physical_activity": (0, 7),
+    "burnout_score": (0, 10),
     "financial_stress": (1, 5),
     "family_expectation": (1, 5),
-    # Also support alternative names
-    "study_hours": (0, 12),
+    # Legacy alias kept for old datasets/rows.
+    "study_hours_per_day": (0, 12),
 }
 
 

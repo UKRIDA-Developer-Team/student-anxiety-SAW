@@ -108,5 +108,7 @@ expected locally. The `drf_spectacular.W002` warnings come from plain
    `/result/<run_id>/`. Projects have no server-rendered management page yet.
 4. Upload a CSV under admin data mining (only if object storage or a
    persistent disk is configured). The dataset needs a numeric
-   `anxiety_score` target column plus the six factor columns, or training is
-   rejected with `MISSING_TARGET` (400).
+   `anxiety_score` target column plus the seven factor columns
+   (`study_hours`, `academic_performance`, `sleep_hours`, `physical_activity`,
+   `burnout_score`, `financial_stress`, `family_expectation`), or training is
+   rejected with a 400 listing the missing columns.

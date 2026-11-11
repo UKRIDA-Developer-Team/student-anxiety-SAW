@@ -22,10 +22,11 @@ DEFAULT_N_ESTIMATORS = 400
 
 
 FACTOR_DIRECTIONS_FALLBACK = {
-    "study_hours_per_day": "benefit",
+    "study_hours": "benefit",
     "academic_performance": "cost",
     "sleep_hours": "cost",
     "physical_activity": "cost",
+    "burnout_score": "benefit",
     "financial_stress": "benefit",
     "family_expectation": "benefit",
 }
@@ -91,6 +92,7 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
     # Handle factors - median impute remaining gaps, drop if > 2 missing
     for feat in FEATURES:
         if feat not in df.columns:
+            warnings.append(f"MISSING_FEATURE:{feat}")
             df[feat] = np.nan
 
     missing_count = df[FEATURES].isna().sum(axis=1)
@@ -99,7 +101,7 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
     # Median impute
     for feat in FEATURES:
         if df[feat].isna().sum() > 0:
-            median_val = df[feat].median()
+            median_val = df[feat].median() if df[feat].notna().any() else 0.0
             if pd.isna(median_val):
                 median_val = 0.0
             df[feat] = df[feat].fillna(median_val)
@@ -207,6 +209,8 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
         # Pearson for direction
         for feat in FEATURES:
             try:
+                if df[feat].nunique(dropna=True) <= 1:
+                    continue
                 corr = df[feat].corr(df[MINING_TARGET])
                 if pd.isna(corr):
                     corr = 0.0
