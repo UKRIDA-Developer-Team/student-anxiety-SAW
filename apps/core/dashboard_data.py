@@ -1,13 +1,13 @@
 """Sumber data dashboard admin.
 
-Tabel "Aktivitas Responden Terbaru" dan grafik "Tren Pengisian Kuesioner"
-dibaca dari DB (AssessmentResult); kartu statistik masih STUB contoh statis
-sesuai desain Figma, diganti pemanggilan service/API nyata setelah endpoint
-analitik disepakati (lihat CONTRACT.md). Template dan JavaScript hanya
-menampilkan data.
+Tabel "Aktivitas Responden Terbaru", grafik "Tren Pengisian Kuesioner", dan
+kartu statistik semuanya dibaca dari DB (AssessmentResult / User / Feedback).
+Bila tabel belum ada atau DB tidak terjangkau, fungsi mengembalikan nilai
+netral — dashboard tetap tampil dengan empty state, bukan 500.
 """
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 
+from django.db import DatabaseError
 from django.db.models import Count
 from django.db.models.functions import TruncDate
 from django.utils import timezone
@@ -16,8 +16,6 @@ RANGE_OPTIONS = (7, 30, 90)
 RECENT_LIMIT = 200
 PAGE_SIZE = 5
 MAX_SKOR = 21
-# STUB: kartu statistik sesuai Figma sampai endpoint analitik (CONTRACT.md) disepakati.
-TOTAL_HARI_INI = 142  # STUB
 
 BULAN_ID = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
             "Agustus", "September", "Oktober", "November", "Desember"]
@@ -82,11 +80,24 @@ def format_desimal_id(nilai):
 
 
 def get_stat_cards():
-    # STUB
+    """Kartu statistik dashboard, dihitung dari DB (User, AssessmentResult)."""
+    from django.contrib.auth import get_user_model
+
+    from apps.analysis.models import AssessmentResult
+
+    try:
+        total_pengguna = get_user_model().objects.count()
+        total_sesi = AssessmentResult.objects.count()
+        awal_hari = timezone.make_aware(datetime.combine(timezone.localdate(), datetime.min.time()))
+        hari_ini = AssessmentResult.objects.filter(created_at__gte=awal_hari).count()
+    except Exception:
+        # Tabel belum termigrasi / DB tidak terjangkau: tampilkan 0, bukan 500.
+        total_pengguna = total_sesi = hari_ini = 0
+
     return [
-        {"label": "Total Pengguna Terdaftar", "value": format_angka_id(1428), "unit": "Jiwa"},
-        {"label": "Total Pengisian Form", "value": format_angka_id(3892), "unit": "Sesi SPK"},
-        {"label": "Pengisian Hari Ini", "value": format_angka_id(TOTAL_HARI_INI), "unit": "Responden"},
+        {"label": "Total Pengguna Terdaftar", "value": format_angka_id(total_pengguna), "unit": "Jiwa"},
+        {"label": "Total Pengisian Form", "value": format_angka_id(total_sesi), "unit": "Sesi SPK"},
+        {"label": "Pengisian Hari Ini", "value": format_angka_id(hari_ini), "unit": "Responden"},
     ]
 
 
@@ -101,9 +112,15 @@ def get_trend(days, today):
 
     mulai = today - timedelta(days=days - 1)
     try:
+        # Rentang datetime (bukan filter __date) agar query memakai indeks
+        # created_at; batas harian dievaluasi di zona waktu lokal.
+        batas_bawah = timezone.make_aware(datetime.combine(mulai, datetime.min.time()))
+        batas_atas = timezone.make_aware(
+            datetime.combine(today + timedelta(days=1), datetime.min.time())
+        )
         per_hari = (
             AssessmentResult.objects
-            .filter(created_at__date__gte=mulai, created_at__date__lte=today)
+            .filter(created_at__gte=batas_bawah, created_at__lt=batas_atas)
             .annotate(hari=TruncDate("created_at"))
             .values("hari")
             .annotate(jumlah=Count("pk"))
@@ -149,8 +166,8 @@ def format_waktu_id(dt):
     return f"{dt.day} {BULAN_SINGKAT[dt.month - 1]} {dt.year}, {dt:%H:%M}"
 
 
-def format_relatif_id(dt):
-    detik = int((timezone.now() - dt).total_seconds())
+def format_relatif_id(dt, now=None):
+    detik = int(((now or timezone.now()) - dt).total_seconds())
     if detik < 60:
         return "baru saja"
     menit = detik // 60
@@ -180,37 +197,45 @@ def _skor_anxiety(response):
         return None
 
 
+# Kelompok tampilan tabel -> kategori keputusan SPK (kebalikan KATEGORI_DARI_KEPUTUSAN).
+KEPUTUSAN_DARI_KATEGORI = {}
+for _keputusan, _kategori in KATEGORI_DARI_KEPUTUSAN.items():
+    KEPUTUSAN_DARI_KATEGORI.setdefault(_kategori, []).append(_keputusan)
+
+
 def get_recent_responses(klasifikasi=""):
     """Baris 'Aktivitas Responden Terbaru' dari tabel AssessmentResult (DB).
 
     Kolom per baris mengikuti tabel dashboard: ID (tanpa nama responden),
-    waktu pengisian, skor kecemasan, dan kategori. Mengembalikan [] bila
-    tabel belum ada, tidak terjangkau, atau kosong — pemanggil menampilkan
-    empty state (penyajian data contoh tidak pernah dilakukan).
+    waktu pengisian, skor kecemasan, dan kategori. Filter klasifikasi
+    dievaluasi di DB; mengembalikan [] bila tabel belum ada, tidak
+    terjangkau, atau kosong — pemanggil menampilkan empty state.
     """
     from apps.analysis.models import AssessmentResult
 
     try:
-        rows_db = list(
-            AssessmentResult.objects.order_by("-created_at")[:RECENT_LIMIT]
-        )
+        qs = AssessmentResult.objects.all()
+        if klasifikasi:
+            keputusan = KEPUTUSAN_DARI_KATEGORI.get(klasifikasi, [])
+            if not keputusan:
+                return []
+            qs = qs.filter(decision_category__in=keputusan)
+        rows_db = list(qs.order_by("-created_at")[:RECENT_LIMIT])
     except Exception:
         # DB tidak terjangkau / tabel belum termigrasi: dashboard tidak boleh 500.
         return []
 
+    now = timezone.now()
     rows = []
     for r in rows_db:
-        keputusan = (r.decision_category or "").strip()
-        kategori = KATEGORI_DARI_KEPUTUSAN.get(keputusan, "kualitas_cukup")
-        if klasifikasi and kategori != klasifikasi:
-            continue
+        kategori = KATEGORI_DARI_KEPUTUSAN.get((r.decision_category or "").strip(), "kualitas_cukup")
         waktu_local = timezone.localtime(r.created_at)
         skor = _skor_anxiety(r)
         rows.append({
             "id": str(r.pk),
             "resp_id": short_id(r.pk),
             "waktu": format_waktu_id(waktu_local),
-            "relatif": format_relatif_id(r.created_at),
+            "relatif": format_relatif_id(r.created_at, now=now),
             "skor": skor if skor is not None else "-",
             "kategori": kategori,
             "style": KATEGORI[kategori],

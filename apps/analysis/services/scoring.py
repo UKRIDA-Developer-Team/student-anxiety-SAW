@@ -46,11 +46,12 @@ def compute_saw_score(
     """
     Compute V from 6 risk factors only.
     """
-    if weights is None:
+    if weights is None or thresholds is None:
+        # Satu kali ambil parameter aktif untuk kedua kebutuhan.
         params = parameters.get_active_parameters()
+    if weights is None:
         weights = params["weights_final"]
     if thresholds is None:
-        params = parameters.get_active_parameters()
         thresholds = params["thresholds"]
     if directions is None:
         directions = get_factor_directions()

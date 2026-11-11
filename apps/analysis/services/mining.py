@@ -37,6 +37,21 @@ def _get_theory_direction(factor: str, factor_directions=None):
     return FACTOR_DIRECTIONS_FALLBACK.get(factor, "benefit")
 
 
+def _expert_fallback_weights(expert_weights):
+    """Bobot pakar ternormalisasi — dipakai saat RF tidak menghasilkan sinyal."""
+    weights = {k: float(expert_weights.get(k, 0.0)) for k in FEATURES}
+    total_wd = sum(weights.values()) or 1.0
+    return {k: v / total_wd for k, v in weights.items()}
+
+
+def _holdout_split(X, y):
+    """Satu split data latih/uji (dipakai bersama oleh validasi, Spearman, sensitivitas)."""
+    try:
+        return train_test_split(X, y, test_size=0.30, random_state=RANDOM_STATE)
+    except Exception:
+        return None, None, None, None
+
+
 def recompute_final_weights(weights_data: Dict[str, float], weights_expert: Dict[str, float], alpha: float) -> Dict[str, float]:
     """Shared formula for blending weights."""
     weights_final = {}
@@ -132,9 +147,7 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
 
     if alpha_used == 0.0 or n_valid < 30:
         # Expert only
-        weights_data = {k: float(expert_weights.get(k, 0.0)) for k in FEATURES}
-        total_wd = sum(weights_data.values()) or 1.0
-        weights_data = {k: v / total_wd for k, v in weights_data.items()}
+        weights_data = _expert_fallback_weights(expert_weights)
         feature_importances = dict(weights_data)
         permutation_importance = dict(weights_data)
     else:
@@ -148,9 +161,7 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
             rf.fit(X_norm[FEATURES].values, y)
             importances = rf.feature_importances_
             if importances.sum() == 0:
-                weights_data = {k: float(expert_weights.get(k, 0.0)) for k in FEATURES}
-                total_wd = sum(weights_data.values()) or 1.0
-                weights_data = {k: v / total_wd for k, v in weights_data.items()}
+                weights_data = _expert_fallback_weights(expert_weights)
                 feature_importances = dict(weights_data)
                 permutation_importance = dict(weights_data)
                 warnings.append("INSUFFICIENT_SIGNAL")
@@ -165,9 +176,7 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
                 try:
                     from sklearn.inspection import permutation_importance as perm_imp
 
-                    X_train, X_test, y_train, y_test = train_test_split(
-                        X_norm[FEATURES].values, y, test_size=0.30, random_state=RANDOM_STATE
-                    )
+                    X_train, X_test, y_train, y_test = _holdout_split(X_norm[FEATURES].values, y)
                     rf_hold = RandomForestRegressor(
                         n_estimators=int(n_estimators),
                         min_samples_leaf=max(1, n_valid // 100),
@@ -188,9 +197,7 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
                 except Exception:
                     permutation_importance = dict(weights_data)
         except Exception as e:
-            weights_data = {k: float(expert_weights.get(k, 0.0)) for k in FEATURES}
-            total_wd = sum(weights_data.values()) or 1.0
-            weights_data = {k: v / total_wd for k, v in weights_data.items()}
+            weights_data = _expert_fallback_weights(expert_weights)
             feature_importances = dict(weights_data)
             permutation_importance = dict(weights_data)
             warnings.append(f"WEIGHT_COMPUTE_ERROR:{e}")
@@ -234,8 +241,10 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
 
     # Validation
     metrics = {}
+    X_train, X_test, y_train, y_test = _holdout_split(X_norm[FEATURES].values, y)
     try:
-        X_train, X_test, y_train, y_test = train_test_split(X_norm[FEATURES].values, y, test_size=0.30, random_state=RANDOM_STATE)
+        if X_train is None:
+            raise ValueError("EMPTY_HOLDOUT")
         rf_m = RandomForestRegressor(
             n_estimators=int(n_estimators),
             min_samples_leaf=max(1, n_valid // 100),
@@ -254,13 +263,13 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
 
     # Spearman between V (computed with weights_final on holdout features) and anxiety_score
     try:
-        X_train, X_test, y_train, y_test = train_test_split(X_norm[FEATURES].values, y, test_size=0.30, random_state=RANDOM_STATE)
+        if X_train is None:
+            raise ValueError("EMPTY_HOLDOUT")
         # Compute V for test set
         V_list = []
         for i in range(len(X_test)):
             V = 0.0
             for j, feat in enumerate(FEATURES):
-                ctype = _get_theory_direction(feat, factor_directions)
                 # X_test is normalized; compute weighted sum
                 r_ij = X_test[i, j]
                 V += weights_final[feat] * r_ij
@@ -278,7 +287,8 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
 
     # Sensitivity
     try:
-        X_train, X_test, y_train, y_test = train_test_split(X_norm[FEATURES].values, y, test_size=0.30, random_state=RANDOM_STATE)
+        if X_train is None:
+            raise ValueError("EMPTY_HOLDOUT")
         # Base ranking
         def compute_ranking(weights):
             scores = []

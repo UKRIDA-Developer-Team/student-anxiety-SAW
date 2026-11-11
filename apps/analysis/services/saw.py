@@ -4,7 +4,7 @@ Pure method only.
 """
 from __future__ import annotations
 
-from typing import Any, Iterable, Mapping, Sequence, Union
+from typing import Any, Dict, Iterable, Mapping, Sequence, Tuple, Union
 
 # A "criterion spec" can be a Criterion model instance or a plain dict
 CriterionLike = Any
@@ -43,7 +43,13 @@ DEFAULT_CRITERION_RANGES = {
 }
 
 
-def normalize(values: Sequence[float], criterion_type: str, min_val: float = None, max_val: float = None, use_fixed_range: bool = None) -> list[float]:
+def normalize(
+    values: Sequence[float],
+    criterion_type: str,
+    min_val: float = None,
+    max_val: float = None,
+    use_fixed_range: bool = None,
+) -> list[float]:
     """
     Normalize one criterion's raw values across all alternatives.
 
@@ -56,37 +62,27 @@ def normalize(values: Sequence[float], criterion_type: str, min_val: float = Non
     if not values:
         return []
 
-    # Try to use fixed ranges if specified
+    # Fixed ranges when requested and bounds are known; otherwise fall back
+    # to the dataset min/max (backward compatible with the old behaviour).
     if use_fixed_range or (min_val is not None and max_val is not None):
         vmin = min_val if min_val is not None else min(values)
         vmax = max_val if max_val is not None else max(values)
-        if vmax == vmin:
-            return [0.0 for _ in values]
-        if criterion_type == "benefit":
-            result = [(v - vmin) / (vmax - vmin) for v in values]
-        elif criterion_type == "cost":
-            result = [(vmax - v) / (vmax - vmin) for v in values]
-        else:
-            raise ValueError(f"Unknown criterion type: {criterion_type!r}")
-        result = [max(0.0, min(1.0, r)) for r in result]
-        return result
-
-    # Fallback to dataset min-max (backward compatible)
-    vmax = max(values)
-    vmin = min(values)
+    else:
+        vmax = max(values)
+        vmin = min(values)
 
     if vmax == vmin:
         return [0.0 for _ in values]
 
+    span = vmax - vmin
     if criterion_type == "benefit":
-        result = [(v - vmin) / (vmax - vmin) for v in values]
+        result = [(v - vmin) / span for v in values]
     elif criterion_type == "cost":
-        result = [(vmax - v) / (vmax - vmin) for v in values]
+        result = [(vmax - v) / span for v in values]
     else:
         raise ValueError(f"Unknown criterion type: {criterion_type!r}")
 
-    result = [max(0.0, min(1.0, r)) for r in result]
-    return result
+    return [max(0.0, min(1.0, r)) for r in result]
 
 
 normalize_fixed_range = normalize
@@ -96,7 +92,7 @@ def run_saw(
     alternatives: Sequence[Mapping[str, Any]],
     criteria: Sequence[CriterionLike],
     use_fixed_ranges: bool = True,
-    criterion_ranges: Dict[str, tuple] = None,
+    criterion_ranges: Dict[str, Tuple[float, float]] = None,
 ) -> dict:
     """
     Core SAW computation, shared by both entry points below.

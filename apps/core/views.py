@@ -360,9 +360,11 @@ def _detail_jawaban(response):
 
         question = q_map.get(str(code))
         jawaban = None
-        if question is not None and value_f is not None:
+        # Cocokkan label opsi berdasarkan bobot bilangan bulat (hindari
+        # perbandingan float == float).
+        if question is not None and value_f is not None and value_f == int(value_f):
             for opt in question.options.all():
-                if float(opt.value) == value_f:
+                if int(opt.value) == int(value_f):
                     jawaban = opt.label
                     break
         if jawaban is None and value_f is not None:
@@ -531,7 +533,7 @@ def admin_data_mining(request):
         selected_dataset = datasets[0]
 
     param_versions = []
-    for p in ParameterSPK.objects.all()[:10]:
+    for p in ParameterSPK.objects.select_related("dataset").all()[:10]:
         try:
             param_versions.append(serialize_parameter(p))
         except Exception:
@@ -595,62 +597,37 @@ def admin_data_mining(request):
 
 @user_passes_test(_is_admin, login_url="core:admin_login")
 def admin_feedback(request):
-
-    """Review feedback pengguna. Filter dan paginasi dilakukan dari database."""
-    from django.db.models import Q
-
+    """Review feedback pengguna. Filter, hitung agregat, dan paginasi dilakukan di DB."""
     q = request.GET.get("q", "").strip()
     kategori = request.GET.get("kategori", "")
     kepuasan = request.GET.get("kepuasan", "")
 
     try:
-        if Feedback.objects.exists():
-            qs = Feedback.objects.all()
-            if kategori in dict(Feedback.Category.choices):
-                qs = qs.filter(category=kategori)
-            if kepuasan in dict(Feedback.Satisfaction.choices):
-                qs = qs.filter(satisfaction=kepuasan)
-            if q:
-                qs = qs.filter(
-                    Q(name__icontains=q)
-                    | Q(email__icontains=q)
-                    | Q(message__icontains=q)
-                )
+        qs = fd.filter_feedback(q=q, kategori=kategori, kepuasan=kepuasan)
+        page_obj = Paginator(qs, fd.PAGE_SIZE).get_page(request.GET.get("page"))
+    except DatabaseError:
+        # Tabel core belum ada / DB tidak terjangkau: halaman tetap tampil kosong.
+        qs = Feedback.objects.none()
+        page_obj = Paginator(qs, fd.PAGE_SIZE).get_page(None)
 
-            total_masuk = Feedback.objects.count()
-            items = fd._feedback_queryset_to_view(qs)
-            total_hasil = len(items)
-            page_obj = Paginator(items, fd.PAGE_SIZE).get_page(request.GET.get("page"))
-        else:
-            items = fd.get_feedback(q=q, kategori=kategori, kepuasan=kepuasan)
-            total_masuk = fd.total_masuk()
-            total_hasil = len(items)
-            page_obj = Paginator(items, fd.PAGE_SIZE).get_page(request.GET.get("page"))
-    except Exception:
-        items = fd.get_feedback(q=q, kategori=kategori, kepuasan=kepuasan)
-        total_masuk = fd.total_masuk()
-        total_hasil = len(items)
-        page_obj = Paginator(items, fd.PAGE_SIZE).get_page(request.GET.get("page"))
+    # Hanya baris halaman aktif yang dikonversi ke dict tampilan.
+    items = [fd.feedback_to_view(fb) for fb in page_obj.object_list]
 
     filter_params = {k: v for k, v in {"q": q, "kategori": kategori, "kepuasan": kepuasan}.items() if v}
     filter_qs = f"&{urlencode(filter_params)}" if filter_params else ""
 
-    try:
-        idx = fd.indeks_kepuasan()
-    except Exception:
-        idx = fd.indeks_kepuasan()
-
     return render(request, "core/admin_feedback.html", {
         "today_label": dd.format_tanggal_id(timezone.localdate()),
-        "total_masuk": total_masuk,
-        "indeks_kepuasan": idx,
+        "total_masuk": fd.total_masuk(),
+        "indeks_kepuasan": fd.indeks_kepuasan(),
         "q": q,
         "kategori": kategori,
         "kepuasan": kepuasan,
         "kategori_options": fd.KATEGORI_OPTIONS,
         "kepuasan_options": fd.KEPUASAN_OPTIONS,
         "page_obj": page_obj,
+        "items": items,
         "page_window": dd.page_window(page_obj.number, page_obj.paginator.num_pages),
-        "total_hasil": total_hasil,
+        "total_hasil": page_obj.paginator.count,
         "filter_qs": filter_qs,
     })

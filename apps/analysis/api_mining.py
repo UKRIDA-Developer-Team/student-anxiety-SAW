@@ -16,6 +16,24 @@ from apps.analysis.services import mining, preprocessing, parameters
 from apps.analysis.services.parameters import DEFAULT_THRESHOLDS, EXPERT_WEIGHTS
 
 
+def serialize_dataset(ds, include_preview=False):
+    """Konversi satu baris MiningDataset ke dict JSON API (dipakai bersama)."""
+    data = {
+        "id": str(ds.id),
+        "name": ds.name,
+        "original_filename": ds.original_filename,
+        "size_bytes": ds.size_bytes,
+        "row_count": ds.row_count,
+        "columns": ds.columns or [],
+        "status": ds.status,
+        "profile": ds.profile or {},
+        "created_at": ds.created_at.isoformat() if ds.created_at else None,
+    }
+    if include_preview:
+        data["preview"] = ds.preview or []
+    return data
+
+
 def serialize_parameter(param):
     model_name = getattr(param, "model_name", None)
     model_report = getattr(param, "model_report", None) or {}
@@ -57,19 +75,7 @@ class MiningDatasetListCreateView(APIView):
 
     def get(self, request):
         datasets = MiningDataset.objects.all()[:100]
-        results = []
-        for ds in datasets:
-            results.append({
-                "id": str(ds.id),
-                "name": ds.name,
-                "original_filename": ds.original_filename,
-                "size_bytes": ds.size_bytes,
-                "row_count": ds.row_count,
-                "columns": ds.columns or [],
-                "status": ds.status,
-                "profile": ds.profile or {},
-                "created_at": ds.created_at.isoformat() if ds.created_at else None,
-            })
+        results = [serialize_dataset(ds) for ds in datasets]
         return Response({"count": len(results), "results": results})
 
     def post(self, request):
@@ -123,18 +129,7 @@ class MiningDatasetListCreateView(APIView):
         except Exception:
             return Response({"detail": "Gagal menyimpan dataset."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-        return Response({
-            "id": str(ds.id),
-            "name": ds.name,
-            "original_filename": ds.original_filename,
-            "size_bytes": ds.size_bytes,
-            "row_count": ds.row_count,
-            "columns": ds.columns or [],
-            "status": ds.status,
-            "profile": ds.profile or {},
-            "preview": ds.preview or [],
-            "created_at": ds.created_at.isoformat() if ds.created_at else None,
-        }, status=status.HTTP_201_CREATED)
+        return Response(serialize_dataset(ds, include_preview=True), status=status.HTTP_201_CREATED)
 
 
 class MiningDatasetDetailView(APIView):
@@ -142,18 +137,7 @@ class MiningDatasetDetailView(APIView):
 
     def get(self, request, dataset_id):
         ds = get_object_or_404(MiningDataset, pk=dataset_id)
-        return Response({
-            "id": str(ds.id),
-            "name": ds.name,
-            "original_filename": ds.original_filename,
-            "size_bytes": ds.size_bytes,
-            "row_count": ds.row_count,
-            "columns": ds.columns or [],
-            "status": ds.status,
-            "profile": ds.profile or {},
-            "preview": ds.preview or [],
-            "created_at": ds.created_at.isoformat() if ds.created_at else None,
-        })
+        return Response(serialize_dataset(ds, include_preview=True))
 
     def delete(self, request, dataset_id):
         ds = get_object_or_404(MiningDataset, pk=dataset_id)
@@ -281,12 +265,10 @@ class MiningDatasetTrainView(APIView):
 
         # Domain-level sanity checks so known problems fail immediately
         # instead of waiting for the background worker to report them.
+        # (CSV dibaca sekali oleh worker di latar belakang; tidak perlu
+        # dibaca ulang di sini — cukup validasi daftar kolom tersimpan.)
         if not any(str(c).strip().lower() == "anxiety_score" for c in (ds.columns or [])):
             return Response({"detail": "Kolom target anxiety_score tidak ditemukan."}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            _load_dataset_dataframe(ds)
-        except Exception:
-            return Response({"detail": "Gagal membaca dataset."}, status=status.HTTP_400_BAD_REQUEST)
 
         # Create a placeholder parameter row; training continues in the background.
         try:
