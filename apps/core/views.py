@@ -463,7 +463,7 @@ def admin_questions(request):
         questions.append(
             {
                 "id": q.code,
-                "no": q.order or 0,
+                "no": 0,
                 "section": q.section.title if q.section else "",
                 "section_code": q.section.code if q.section else "",
                 "judul": q.section.title if q.section else "",
@@ -480,6 +480,8 @@ def admin_questions(request):
             }
         )
     total_aktif = sum(1 for qq in questions if qq["aktif"])
+    for idx, item in enumerate(questions, start=1):
+        item["no"] = idx
 
     factor_options = []
     # Add risk factors
