@@ -173,6 +173,8 @@ instead of SQLite. The old setup steps remain valid:
    `deploy/.env.production.example` to `.env`, and set `DATABASE_URL` to the
    Supabase session-pooler string on port `5432`, then run
    `SKIP_PULL=1 ./deploy/deploy.sh` and install the services as above.
+   (Re-add `psycopg2-binary` to `requirements.txt` first — see the Supabase
+   section below.)
 
 EC2 caveats:
 
@@ -196,6 +198,10 @@ Caveats:
   unless object storage is configured.
 
 ## Supabase instead of Render Postgres
+
+> **Note:** `psycopg2-binary` is no longer in `requirements.txt` (the laptop
+> target runs SQLite). Before deploying any PostgreSQL/Supabase target,
+> uncomment it in `requirements.txt` or `pip install psycopg2-binary==2.9.12`.
 
 1. Create a Supabase project and copy the connection string (Project Settings
    -> Database). Use the session-mode pooler on port `5432`; the transaction
