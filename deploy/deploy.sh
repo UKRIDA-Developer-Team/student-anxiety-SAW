@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Server-side update script for the SAW DSS on EC2.
+# Server-side update script for the SAW DSS (Debian laptop server; also
+# works on the EC2 Ubuntu target).
 #
 # Safe to run repeatedly. Assumes the repo was cloned to the server, a .env
 # file exists at the repo root, and (once) the systemd unit + nginx config

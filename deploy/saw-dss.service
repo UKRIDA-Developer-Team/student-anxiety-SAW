@@ -7,6 +7,10 @@
 #   sudo systemctl enable --now saw-dss
 #
 # Logs: journalctl -u saw-dss -f
+#
+# SQLite note: all workers write to db.sqlite3 in the working directory, so
+# the unit keeps a single group and relies on WAL mode (set in settings.py).
+# Do not run gunicorn from more than one checkout of the repo at once.
 
 [Unit]
 Description=Student Anxiety SAW DSS (gunicorn)
