@@ -128,8 +128,8 @@ WSGI_APPLICATION = "saw_dss.wsgi.application"
 # -----------------------------------------------------------------------
 # Database
 # -----------------------------------------------------------------------
-# Defaults to local SQLite for development.
-# Set DATABASE_URL for PostgreSQL / Supabase in staging and production, e.g.:
+# Defaults to local SQLite, which is the production backend on the Debian
+# laptop server. Set DATABASE_URL only for PostgreSQL / Supabase targets:
 
 #   postgres://USER:PASSWORD@HOST:PORT/DBNAME
 
@@ -137,10 +137,18 @@ DATABASE_URL = env("DATABASE_URL") or ""
 if DATABASE_URL:
     DATABASES = {"default": dj_database_url.parse(str(DATABASE_URL), conn_max_age=600)}
 else:
+    # SQLite is the supported production backend on the Debian laptop server.
+    # gunicorn runs 2 workers x 2 threads against this one file, so enable WAL
+    # (readers don't block the writer) and raise the busy timeout above the
+    # default 5s to absorb lock contention between workers.
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": BASE_DIR / "db.sqlite3",
+            "OPTIONS": {
+                "timeout": 20,
+                "init_command": "PRAGMA journal_mode = WAL",
+            },
         }
     }
 
