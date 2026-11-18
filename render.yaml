@@ -5,6 +5,7 @@ services:
     plan: free
     buildCommand: "./build.sh"
     startCommand: "gunicorn saw_dss.wsgi:application"
+    healthCheckPath: /
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.0
@@ -20,16 +21,15 @@ services:
         value: INFO
       - key: NPM_BIN_PATH
         value: npm
+      # Set this in the Render dashboard as a secret: a Supabase (or other
+      # external Postgres) connection string, e.g.
+      #   postgresql://postgres.PROJECT_REF:PASSWORD@aws-0-REGION.pooler.supabase.com:5432/postgres
+      # It is deliberately NOT injected by Render (no `databases:` block);
+      # this setup was replaced by a manually created web service + Supabase.
       - key: DATABASE_URL
-        fromDatabase:
-          name: student-anxiety-db
-          property: connectionString
+        sync: false
 
-# To use Supabase (or any external Postgres) instead of the Render database
-# below, remove the DATABASE_URL entry above and the `databases:` block, then
-# set DATABASE_URL as a secret in the Render dashboard. See DEPLOYMENT.md.
-databases:
-  - name: student-anxiety-db
-    plan: free
-    databaseName: saw_dss
-    user: saw_user
+# The DATABASE_URL env var is marked `sync: false` so Render asks for its
+# value at apply time instead of guessing: paste your Supabase connection
+# string there (see DEPLOYMENT.md). There is no `databases:` block; the app
+# uses external Postgres (Supabase), not a Render-managed database.

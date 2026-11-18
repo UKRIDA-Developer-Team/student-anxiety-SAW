@@ -294,9 +294,9 @@
       } else {
         html += badge('Random Forest', 'rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700');
       }
-      html += badge('n=' + (p.n_samples == null ? 0 : p.n_samples), 'rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100');
-      html += badge('alpha=' + (p.alpha == null ? '-' : p.alpha), 'rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100');
-      html += badge('method=' + (p.method || ''), 'rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100');
+      html += badge('n=' + (p.n_samples == null ? 0 : p.n_samples), 'rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100 dark:text-black');
+      html += badge('alpha=' + (p.alpha == null ? '-' : p.alpha), 'rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100 dark:text-black');
+      html += badge('method=' + (p.method || ''), 'rounded-full bg-white px-3 py-1 text-xs text-brand-900/80 border border-brand-100 dark:text-black');
       badges.innerHTML = html;
     }
 
@@ -369,7 +369,7 @@
         inpHtml += '<div class="rounded-xl border border-brand-100 p-3">'
           + '<label class="text-xs text-brand-900">' + esc(k) + '</label>'
           + '<input type="number" step="0.01" min="0" data-expert-key="' + esc(k) + '" value="' + fmtVal(exp[k], 3)
-          + '" class="mt-1 w-full rounded-xl border border-brand-300/60 bg-white px-3 py-2 text-sm">'
+          + '" class="mt-1 w-full rounded-xl border border-brand-300/60 bg-white px-3 py-2 text-sm dark:text-black">'
           + '</div>';
       });
       inputsBox.innerHTML = inpHtml;
