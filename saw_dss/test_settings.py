@@ -9,6 +9,10 @@ throwaway SQLite file instead. An explicit ``DATABASE_URL`` still wins.
 
 import os
 
+# saw_dss.settings reads only the process environment (no .env file), so
+# tests need safe values for the required settings. Keep them obviously fake.
+os.environ.setdefault("DJANGO_SECRET_KEY", "test-only-secret-key-not-for-production")
+os.environ.setdefault("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver")
 os.environ.setdefault("DATABASE_URL", "sqlite:///test.sqlite3")
 
 from .settings import *  # noqa: F401,F403,E402
