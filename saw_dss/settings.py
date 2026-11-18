@@ -12,30 +12,49 @@ from pathlib import Path
 
 import dj_database_url
 import environ
-
+import os
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 env = environ.Env()
 # Reads a .env file at the project root if present. Safe to call even when
 # the file doesn't exist (e.g. in production where real env vars are set).
-environ.Env.read_env(BASE_DIR / ".env")
+
+#environ.Env.read_env(BASE_DIR / ".env")
 
 
 # -----------------------------------------------------------------------
 # Core / security
 # -----------------------------------------------------------------------
 
-SECRET_KEY = env(
-    "DJANGO_SECRET_KEY"
-)
 
-DEBUG = env.bool("DJANGO_DEBUG", default=False)
+#SECRET_KEY = env(
+#    "DJANGO_SECRET_KEY"
+#)
 
-ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+#DEBUG = env.bool("DJANGO_DEBUG", default=False)
 
-CSRF_TRUSTED_ORIGINS = env.list("DJANGO_CSRF_TRUSTED_ORIGINS", default=[])
+#ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 
+#CSRF_TRUSTED_ORIGINS = env.list("DJANGO_CSRF_TRUSTED_ORIGINS", default=[])
+
+SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
+
+DEBUG = os.environ.get("DJANGO_DEBUG", "False").lower() == "true"
+
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",")
+    if host.strip()
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        "DJANGO_CSRF_TRUSTED_ORIGINS", ""
+    ).split(",")
+    if origin.strip()
+]
 # Managed hosts (Render, Heroku, Fly, ...) terminate TLS at their proxy and
 # forward the original scheme here. Without this Django treats every request
 # as plain HTTP behind the proxy, which breaks request.is_secure(), secure
