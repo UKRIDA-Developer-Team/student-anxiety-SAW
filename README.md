@@ -33,8 +33,9 @@ empty `DATABASE_URL` → SQLite). The real `.env` is gitignored.
 1. `./dev.sh migrate`
 2. `./dev.sh createsuperuser`
 
-`dev.sh` sets `DJANGO_SETTINGS_MODULE=saw_dss.settings_local`, which loads
-`.env` and leaves the production settings module untouched.
+The `dev` branch's `saw_dss/settings.py` reads the root `.env` directly via
+django-environ. `dev.sh` only picks the venv's Python; plain
+`python manage.py ...` works too once the venv is active.
 
 ### static assets (Tailwind)
 `npm install --prefix theme/static_src`   # only if a Tailwind theme app exists
@@ -49,7 +50,8 @@ empty `DATABASE_URL` → SQLite). The real `.env` is gitignored.
 `pytest` (uses a throwaway test.sqlite3, never the remote database)
 
 ## Deployment
-Production (`main` on the Debian box) reads configuration from the process
-environment via systemd's `EnvironmentFile`; `saw_dss/settings.py` never reads
-`.env` itself. See DEPLOYMENT.md for server setup and `./deploy/deploy.sh` for
-updates. Develop on `dev`, merge to `main`, then run the deploy script.
+`dev` and `main` intentionally have different `saw_dss/settings.py` files:
+`dev` reads the root `.env` directly, while `main` reads only the process
+environment supplied by systemd's `EnvironmentFile`. See DEPLOYMENT.md for
+server setup and `./deploy/deploy.sh` for updates. Develop on `dev`, promote
+features to `main` (keeping main's settings.py), then run the deploy script.

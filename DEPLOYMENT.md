@@ -285,9 +285,11 @@ warnings — expected while `DJANGO_SECURE_SSL_REDIRECT=False`.
 
 ## Local development
 
-`dev` is the working branch; `main` is production. Both share the same
-`saw_dss/settings.py` (environment variables only). Local runs use a thin
-wrapper module instead, so nothing in production configuration changes:
+`dev` is the working branch; `main` is production. The branches have
+**intentionally different settings modules**: `dev`'s `saw_dss/settings.py`
+is the standalone original that reads the root `.env` directly via
+django-environ, while `main`'s reads only the process environment. There is
+no `settings_local.py`. On `dev`:
 
 ```bash
 cp .env.example .env            # local-dev values; gitignored
@@ -297,10 +299,8 @@ cp .env.example .env            # local-dev values; gitignored
 pytest                          # uses throwaway test.sqlite3
 ```
 
-`dev.sh` sets `DJANGO_SETTINGS_MODULE=saw_dss.settings_local`. That module
-loads the root `.env` via django-environ as the authoritative source in dev
-(it overwrites inherited shell values), then imports the production settings
-unchanged. The dev values (`DJANGO_DEBUG=True`,
+`dev.sh` only selects the virtualenv's Python; plain `python manage.py ...`
+works the same. Dev values (`DJANGO_DEBUG=True`,
 `DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1`, empty `DATABASE_URL` → SQLite)
 live only in `.env`. On the server, keep using `deploy/deploy.sh` — Django
 there never reads `.env`; systemd's `EnvironmentFile` supplies the real
@@ -309,8 +309,12 @@ values.
 ### Promotion flow
 
 1. Commit and test on `dev` only.
-2. Merge `dev` into `main` (`git checkout main && git merge dev`, or a PR).
+2. Promote to `main`: `git checkout main && git merge dev`, then **resolve
+   `saw_dss/settings.py` in favour of main's version**:
+   `git checkout main -- saw_dss/settings.py`. Merge commits on `dev` may also
+   want main's `deploy/` files. Never let dev's `.env`-reading settings reach
+   production.
 3. On the Debian box: `cd /opt/student-anxiety-SAW && ./deploy/deploy.sh`.
 
-No config edits are needed when promoting: only the ignored `.env` values
-differ between environments.
+Only application code should be promoted; the settings module and ignored
+`.env` values stay environment-specific.
