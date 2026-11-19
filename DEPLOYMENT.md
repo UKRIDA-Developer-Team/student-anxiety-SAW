@@ -310,7 +310,12 @@ values.
 
 1. Commit and test on `dev` only.
 2. Merge `dev` into `main` (`git checkout main && git merge dev`, or a PR).
+   The branches intentionally have **different** `saw_dss/settings.py` files:
+   `dev` reads the root `.env` directly, `main` reads only the process
+   environment. Resolve that file in favour of main's version
+   (`git checkout main -- saw_dss/settings.py`) — never let dev's
+   `.env`-reading settings reach production.
 3. On the Debian box: `cd /opt/student-anxiety-SAW && ./deploy/deploy.sh`.
 
-No config edits are needed when promoting: only the ignored `.env` values
-differ between environments.
+Only application code should be promoted; the settings module and ignored
+`.env` values stay environment-specific.
