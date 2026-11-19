@@ -298,11 +298,13 @@ pytest                          # uses throwaway test.sqlite3
 ```
 
 `dev.sh` sets `DJANGO_SETTINGS_MODULE=saw_dss.settings_local`. That module
-loads the root `.env` via django-environ (shell/process env vars still win),
-defaults `DJANGO_DEBUG=True`, `DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1` and
-an empty `DATABASE_URL` (SQLite), then imports the production settings. On the
-server, keep using `deploy/deploy.sh` — Django there never reads `.env`;
-systemd's `EnvironmentFile` supplies the real values.
+loads the root `.env` via django-environ as the authoritative source in dev
+(it overwrites inherited shell values), then imports the production settings
+unchanged. The dev values (`DJANGO_DEBUG=True`,
+`DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1`, empty `DATABASE_URL` → SQLite)
+live only in `.env`. On the server, keep using `deploy/deploy.sh` — Django
+there never reads `.env`; systemd's `EnvironmentFile` supplies the real
+values.
 
 ### Promotion flow
 
