@@ -16,10 +16,19 @@ Including another URLconf
 """
 
 from django.contrib import admin
+from django.http import JsonResponse
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 
+
+def health(request):
+    """Cheap liveness endpoint for proxies/health checkers (no DB access)."""
+    return JsonResponse({"status": "ok"})
+
+
 urlpatterns = [
+    path("health", health, name="health"),
+    path("health/", health),
     path("admin/", admin.site.urls),
     # Server-rendered app routes.
     path("", include("apps.core.urls")),
