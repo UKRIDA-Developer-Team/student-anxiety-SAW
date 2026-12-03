@@ -67,22 +67,26 @@
       var card = el("div", "mt-6");
       card.append(el("h3", "text-sm font-extrabold uppercase tracking-wide text-brand-700", "Skor Tiap Pertanyaan"));
       var table = el("table", "mt-3 w-full text-left text-sm");
-      table.append(el("thead", "text-xs font-bold uppercase text-brand-700").append(
-        el("tr")
-          .append(el("th", "px-2 py-2", "Pertanyaan"))
-          .append(el("th", "px-2 py-2", "Jawaban"))
-          .append(el("th", "px-2 py-2 text-center", "Skor"))
-          .append(el("th", "px-2 py-2", "Section"))
-      ));
+
+      var thead = el("thead", "text-xs font-bold uppercase text-brand-700");
+      var headerRow = el("tr");
+      headerRow.append(el("th", "px-2 py-2", "Pertanyaan"));
+      headerRow.append(el("th", "px-2 py-2", "Jawaban"));
+      headerRow.append(el("th", "px-2 py-2 text-center", "Skor"));
+      headerRow.append(el("th", "px-2 py-2", "Section"));
+      thead.append(headerRow);
+      table.append(thead);
+
       var tbody = el("tbody");
       jawaban.forEach(function (item) {
-        tbody.append(el("tr", "border-t border-brand-100")
-          .append(el("td", "max-w-[16rem] px-2 py-2 font-medium", item.pertanyaan || "-"))
-          .append(el("td", "px-2 py-2", item.jawaban || "-"))
-          .append(el("td", "px-2 py-2 text-center font-bold text-brand-700",
-            typeof item.bobot === "number" ? item.bobot : "-"))
-          .append(el("td", "px-2 py-2 text-xs text-brand-900/70",
-            item.section || (item.tipe === "symptom" ? "Gejala" : "Faktor") || "-")));
+        var row = el("tr", "border-t border-brand-100");
+        row.append(el("td", "max-w-[16rem] px-2 py-2 font-medium", item.pertanyaan || "-"));
+        row.append(el("td", "px-2 py-2", item.jawaban || "-"));
+        row.append(el("td", "px-2 py-2 text-center font-bold text-brand-700",
+          typeof item.bobot === "number" ? item.bobot : "-"));
+        row.append(el("td", "px-2 py-2 text-xs text-brand-900/70",
+          item.section || (item.tipe === "symptom" ? "Gejala" : "Faktor") || "-"));
+        tbody.append(row);
       });
       table.append(tbody);
       card.append(table);
@@ -95,20 +99,24 @@
       var card = el("div", "mt-6");
       card.append(el("h3", "text-sm font-extrabold uppercase tracking-wide text-brand-700", "Rank Faktor (SAW)"));
       var table = el("table", "mt-3 w-full text-left text-sm");
-      table.append(el("thead", "text-xs font-bold uppercase text-brand-700").append(
-        el("tr")
-          .append(el("th", "px-2 py-2 text-center", "Rank"))
-          .append(el("th", "px-2 py-2", "Faktor"))
-          .append(el("th", "px-2 py-2 text-center", "Skor (r)"))
-          .append(el("th", "px-2 py-2 text-center", "Kontribusi (w×r)"))
-      ));
+
+      var thead = el("thead", "text-xs font-bold uppercase text-brand-700");
+      var headerRow = el("tr");
+      headerRow.append(el("th", "px-2 py-2 text-center", "Rank"));
+      headerRow.append(el("th", "px-2 py-2", "Faktor"));
+      headerRow.append(el("th", "px-2 py-2 text-center", "Skor (r)"));
+      headerRow.append(el("th", "px-2 py-2 text-center", "Kontribusi (w×r)"));
+      thead.append(headerRow);
+      table.append(thead);
+
       var tbody = el("tbody");
       peringkat.forEach(function (item) {
-        tbody.append(el("tr", "border-t border-brand-100")
-          .append(el("td", "px-2 py-2 text-center font-bold", "#" + item.peringkat))
-          .append(el("td", "px-2 py-2 font-medium", item.faktor + (item.dominan ? " (dominan)" : "")))
-          .append(el("td", "px-2 py-2 text-center", fmt(item.skor)))
-          .append(el("td", "px-2 py-2 text-center", fmt(item.kontribusi))));
+        var row = el("tr", "border-t border-brand-100");
+        row.append(el("td", "px-2 py-2 text-center font-bold", "#" + item.peringkat));
+        row.append(el("td", "px-2 py-2 font-medium", item.faktor + (item.dominan ? " (dominan)" : "")));
+        row.append(el("td", "px-2 py-2 text-center", fmt(item.skor)));
+        row.append(el("td", "px-2 py-2 text-center", fmt(item.kontribusi)));
+        tbody.append(row);
       });
       table.append(tbody);
       card.append(table);
@@ -147,28 +155,39 @@
           return res.json();
         })
         .then(function (detail) {
-          detailBody.textContent = "";
-          detailMeta.textContent = (detail.resp_id || detail.id || "") +
-            " · " + (detail.waktu || "-") + " · " + (detail.relatif || "");
+          try {
+            detailBody.textContent = "";
+            detailMeta.textContent = (detail.resp_id || detail.id || "") +
+              " · " + (detail.waktu || "-") + " · " + (detail.relatif || "");
 
-          detailBody.append(ringkasan(detail));
-          var s = skorPertanyaan(detail.jawaban);
-          if (s) detailBody.append(s);
-          var p = peringkatFaktor(detail.peringkat);
-          if (p) detailBody.append(p);
-          var r = rekomendasi(detail.rekomendasi);
-          if (r) detailBody.append(r);
+            detailBody.append(ringkasan(detail));
+            var s = skorPertanyaan(detail.jawaban);
+            if (s) detailBody.append(s);
+            var p = peringkatFaktor(detail.peringkat);
+            if (p) detailBody.append(p);
+            var r = rekomendasi(detail.rekomendasi);
+            if (r) detailBody.append(r);
 
-          if (detail.override_reason) {
-            detailBody.append(el("p",
-              "mt-6 rounded-lg bg-brand-100 px-4 py-3 text-xs font-semibold text-brand-900",
-              "Perhatian: hasil ini memakai aturan khusus (" + detail.override_reason + ")."));
+            if (detail.override_reason) {
+              detailBody.append(el("p",
+                "mt-6 rounded-lg bg-brand-100 px-4 py-3 text-xs font-semibold text-brand-900",
+                "Perhatian: hasil ini memakai aturan khusus (" + detail.override_reason + ")."));
+            }
+          } catch (err) {
+            // Data berhasil diambil; jangan tampilkan pesan "gagal memuat".
+            console.error("Gagal menampilkan detail evaluasi", err);
+            tampilkanGagal("Detail evaluasi berhasil dimuat, tetapi gagal ditampilkan.");
           }
         })
         .catch(function (xhr) {
-          var detail = (xhr && xhr.status === 404)
-            ? "Data respons tidak ditemukan."
-            : "Gagal memuat detail evaluasi. Silakan coba lagi.";
+          var detail;
+          if (xhr && xhr.status === 404) {
+            detail = "Data respons tidak ditemukan.";
+          } else if (xhr && xhr.status) {
+            detail = "Gagal memuat detail evaluasi (kode " + xhr.status + ").";
+          } else {
+            detail = "Gagal memuat detail evaluasi. Silakan coba lagi.";
+          }
           tampilkanGagal(detail);
         });
     }
