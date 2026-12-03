@@ -1,152 +1,80 @@
-# apps.analysis — SAW student-anxiety DSS
+# apps.analysis — SAW + data mining
 
-Django port of `SPK2026_SAW_cutver.ipynb`, per
-`SAW_DJANGO_IMPLEMENTATION_PLAN.md`.
+Domain package for the student-anxiety decision support system. It contains the
+SAW calculation, the Random-Forest weighting pipeline, the decision matrix, and
+the persisted assessment/run results.
 
-## Wiring into a project
+## Models (`models.py`)
 
-1. Copy the `apps/analysis` folder into your Django project (so it sits
-   next to other `apps/*` packages).
-2. Add to `INSTALLED_APPS`:
-   ```python
-   INSTALLED_APPS = [
-       ...,
-       "rest_framework",   # assumed available — see "Assumptions" below
-       "apps.analysis",
-   ]
-   ```
-3. Include the URLs (adjust the prefix as you like):
-   ```python
-   urlpatterns = [
-       ...,
-       path("api/", include("apps.analysis.urls")),
-   ]
-   ```
-4. Run migrations and load the default anxiety-domain seed data:
-   ```bash
-   python manage.py migrate analysis
-   python manage.py loaddata initial_criteria.json
-   python manage.py loaddata initial_recommendation_groups.json
-   ```
+| Model | Purpose |
+| --- | --- |
+| `Project`, `Criterion`, `Alternative`, `AlternativeCriterionValue` | Admin-configurable SAW workspace for project/manual runs |
+| `AnalysisRun` | One SAW execution with `config_snapshot` and JSON `result` |
+| `AssessmentResult` | Full student assessment: V, S, factor scores, decision, override, recommendations, parameter version |
+| `FactorSetting` | Per-factor benefit/cost direction shared by questions and mining |
+| `MiningDataset` | Uploaded CSV, row/column profile, preview, status |
+| `ParameterSPK` | Versioned weights/thresholds/metrics; only one row active |
 
-## File map (per the plan's decisions)
+All primary keys are UUIDs.
 
-- `models.py` — `Project`, `Criterion`, `Alternative`,
-  `AlternativeCriterionValue`, `RecommendationGroup`, `AnalysisRun`.
-  Criteria, weights, and cost/benefit direction are all admin-editable
-  (`admin.py`) — nothing is hardcoded to the 9 anxiety columns.
-- `services/saw.py` — **pure SAW only**: `normalize()`, `run_saw()`
-  (normalize → weight → rank → JSON, matching `DSS_ENGINEER.md`'s
-  response shape), plus the two entry points
-  `run_saw_from_dataset()` (dataset-row alternatives) and
-  `run_saw_from_alternatives()` (user-defined named alternatives) —
-  both funnel into the same `run_saw()` core. No rendering, no
-  re-cleaning, no ML.
-- `services/insights.py` — the non-spec extras, kept out of `saw.py`:
-  `compute_urgency_levels()` (qcut tertiles, ported from the
-  notebook's `pd.qcut(df["urgency_score"], q=3, ...)`), and
-  `compute_recommendations()` / `attach_recommendations()` (ported
-  from the notebook's `ALTERNATIVE_MAP` / `recommend_actions()`, now
-  driven by admin-configured `RecommendationGroup` rows, capped to the
-  top 5 per alternative).
-- `services/runner.py` — orchestration used by the views: builds
-  `AnalysisRun.config_snapshot`, calls `saw.py` then `insights.py`,
-  persists the result. Contains no SAW math itself.
-- `serializers.py`, `views.py`, `urls.py` — the two endpoints:
-  - `POST .../analysis/run/`
-  - `GET .../analysis/runs/{id}/results/`
-- `fixtures/initial_criteria.json` — seeds a default `Project` plus
-  the 9 anxiety criteria from the notebook's `CRITERIA_CONFIG`, equal
-  weights (`1/9` each, matching the notebook's actual code — its
-  markdown comment says "8 kriteria" but `CRITERIA_CONFIG` has 9
-  entries including `stress_level`).
-- `fixtures/initial_recommendation_groups.json` — seeds the 5 action
-  groups from the notebook's `ALTERNATIVE_MAP` (Belajar, Tidur,
-  Olahraga, Konseling, Rekreasi), threshold `0.6` each, matching the
-  notebook's default.
-- `tests/` — unit tests for `saw.py` and `insights.py` verified
-  against the notebook's formulas (12/12 passing, run standalone
-  with plain `unittest`/manual runner since they need no Django app
-  registry — `saw.py` and `insights.py` have no Django imports).
+## Services (`services/`)
 
-## Request/response shapes
+| Module | Responsibility |
+| --- | --- |
+| `saw.py` | Pure SAW: fixed-range normalization (clipped to `[0,1]`), weighted sum, ranking. `RISK_FACTORS` are the seven factors including `burnout_score`; symptoms are separate. |
+| `preprocessing.py` | CSV reading, legacy-column aliasing, cleaning/profile helpers |
+| `mining.py` | Random-Forest feature importances, expert/data blending by `alpha`, direction checks, validation and sensitivity metrics. Pure computation; callers pass `expert_weights`. |
+| `parameters.py` | Loads the active `ParameterSPK` (cached), validates weights, falls back to expert weights with `NO_ACTIVE_PARAMS` / `INVALID_ACTIVE_PARAMS` |
+| `scoring.py` | `compute_saw_score()` and `assess_student()`: V, S, dominant factors, decision, recommendations |
+| `decision.py` | Symptom status, safety overrides (O1/O2/O3), V×S decision matrix, severity order |
+| `recommendations.py` | Rule-based recommendation text for categories and dominant factors |
+| `insights.py` | Legacy urgency tertiles and recommendation groups |
+| `runner.py` | Orchestrates project runs and persists `AnalysisRun` |
 
-### `POST .../analysis/run/`
+Weights are only applied to the seven risk factors. `anxiety_score`,
+`burnout_score`, and `stress_level` form the symptom status `S`
+(`burnout_score` is also a risk factor by design). `alpha` comes from the
+training report and defaults to 0.0 under 30 valid rows, 0.3 under 100, and 0.5
+otherwise.
 
-Dataset-based:
-```json
-{
-  "project": 1,
-  "source_type": "dataset",
-  "dataset_reference": {"source": "data_mining.StudentRecord", "ids": [101, 102]},
-  "dataset_rows": [
-    {"id": 101, "study_hours": 8.0, "academic_performance": 60, "...": "..."},
-    {"id": 102, "study_hours": 3.0, "academic_performance": 85, "...": "..."}
-  ]
-}
-```
-`dataset_rows` must already be validated/cleaned — this app does not
-fetch or re-clean data itself (that is Data Mining's domain per spec).
-`dataset_reference` is optional and only recorded for traceability.
+## Training (`management/commands/train_spk.py`)
 
-User-defined:
-```json
-{
-  "project": 1,
-  "source_type": "manual",
-  "alternative_ids": [5, 6, 7]
-}
-```
-(Create `Alternative` + `AlternativeCriterionValue` rows first, e.g.
-via the admin or a separate CRUD endpoint you add.)
-
-Response (both cases): the `AnalysisRun`, including:
-```json
-{
-  "id": 42,
-  "project": 1,
-  "source_type": "dataset",
-  "status": "completed",
-  "config_snapshot": [{"id": 1, "name": "study_hours", "type": "benefit", "weight": 0.111}, "..."],
-  "result": {
-    "ranking": [
-      {
-        "alternative": 101,
-        "label": "Row 101",
-        "final_score": 0.71,
-        "rank": 1,
-        "normalized_values": {"study_hours": 1.0, "...": "..."},
-        "weighted_values": {"study_hours": 0.111, "...": "..."},
-        "urgency_level": "Tinggi",
-        "recommendations": [
-          {"group": "Konseling", "score": 0.82, "threshold": 0.6},
-          {"group": "Tidur", "score": 0.7, "threshold": 0.6}
-        ]
-      }
-    ]
-  }
-}
+```bash
+./dev.sh train_spk --csv raw_data/dataSmartCare_Cleaned.csv
+./dev.sh train_spk --csv <file> --alpha 0.4 --n-estimators 200
+./dev.sh train_spk --csv <file> --dry-run
+./dev.sh train_spk --csv <file> --activate
 ```
 
-### `GET .../analysis/runs/{id}/results/`
+The CSV needs a numeric `anxiety_score` target plus the risk-factor columns
+(`study_hours`, `academic_performance`, `sleep_hours`, `physical_activity`,
+`burnout_score`, `financial_stress`, `family_expectation`). The legacy alias
+`study_hours_per_day` is accepted. A version is saved inactive unless
+`--activate` is passed; activating it invalidates the parameter cache.
 
-Returns the same `AnalysisRun` representation as above for an
-already-completed run.
+## API (mounted at `/api/v1/analysis/`)
 
-## Assumptions made (nothing in the plan specified these)
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `assess/` (or `assessment/`) | Score one assessment from question answers |
+| GET | `results/public/<run_id>/` | Public result payload for one assessment |
+| GET | `analysis/runs/<run_id>/` | Project run detail/status |
+| GET | `analysis/runs/<run_id>/results/` | Ranked results for a completed run |
+| GET/POST | `mining/datasets/` | List/upload mining datasets |
+| GET/DELETE | `mining/datasets/<id>/` | Dataset detail/delete |
+| POST | `mining/datasets/<id>/train/` | Start background training |
+| GET | `mining/parameters/<id>/` | Parameter version detail |
+| PATCH | `mining/parameters/<id>/expert-weights/` | Edit expert weights |
+| POST | `mining/parameters/<id>/activate/` | Activate a version |
 
-- **Django REST Framework** is used for the two endpoints (matches
-  the `POST`/`GET ... /results/` REST style implied by
-  `DSS_ENGINEER.md`). Swap `views.py`/`serializers.py` for plain
-  `JsonResponse`-based views if the target project doesn't use DRF.
-- **Dataset row ownership**: since a "Data Mining" app/model wasn't
-  provided, `run_saw_from_dataset` / the `dataset` run path accept
-  already-validated row dicts directly (`dataset_rows`) rather than
-  fetching them from a concrete model. `dataset_reference` is a loose
-  JSON pointer for traceability — wire it to the real Data Mining
-  model/IDs when that app exists, and have the view fetch
-  `dataset_rows` from it instead of accepting them in the request body.
-- **`DSS_ENGINEER.md` itself wasn't uploaded** — the `run_saw()`
-  response shape and endpoint paths were taken verbatim from what
-  `SAW_DJANGO_IMPLEMENTATION_PLAN.md` quotes from it. Double check
-  against the actual spec file if anything doesn't line up.
+Project-scoped run endpoints live under `/api/v1/projects/<id>/analysis/`.
+Question and factor settings live under `/api/v1/core/`.
+
+## Tests
+
+```bash
+pytest apps/analysis
+```
+
+Analysis tests are under `apps/analysis/tests/`; core and project tests live in
+their app's `tests.py`. See the repository README for the full test command.

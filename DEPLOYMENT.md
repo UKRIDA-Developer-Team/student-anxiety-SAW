@@ -255,8 +255,8 @@ DJANGO_DEBUG=False ./.venv/bin/python manage.py check --deploy
 # Static files resolve under the manifest storage used in production
 ./.venv/bin/python manage.py collectstatic --noinput --dry-run
 
-./.venv/bin/python -m pytest apps/analysis -q
-./.venv/bin/python manage.py test apps.core.tests
+# Full test suite (test_settings + throwaway SQLite, includes all apps)
+./.venv/bin/python -m pytest -q
 ```
 
 On a Windows dev machine the same checks run with `venv\Scripts\python.exe`

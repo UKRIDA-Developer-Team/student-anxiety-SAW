@@ -15,4 +15,9 @@ os.environ.setdefault("DJANGO_SECRET_KEY", "test-only-secret-key-not-for-product
 os.environ.setdefault("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver")
 os.environ.setdefault("DATABASE_URL", "sqlite:///test.sqlite3")
 
+# Production hardening (secure cookies, HTTPS redirects) is enabled whenever
+# DEBUG is false. The test client uses plain HTTP, so leaving DEBUG unset makes
+# every request redirect with 301 and hides real failures. This is test-only.
+os.environ.setdefault("DJANGO_DEBUG", "True")
+
 from .settings import *  # noqa: F401,F403,E402

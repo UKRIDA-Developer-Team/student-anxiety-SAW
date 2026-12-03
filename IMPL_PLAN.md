@@ -1,7 +1,8 @@
 # Implementation Plan — Remaining Work
 
-Status: core implementation shipped; this document tracks only outstanding work.
-Last updated: 2026-11-09
+Status: core SAW + mining implementation is shipped and the full test suite
+passes. This document tracks only outstanding work.
+Last updated: 2026-12-03
 
 Scope owners: Data Mining (weighting pipeline), DSS (SAW consumption),
 Frontend/Admin (portal page)
@@ -39,31 +40,31 @@ The report currently has no OLS comparator. Add:
 4. **Direction check**
    - Check both `sign(Pearson)` and `sign(OLS beta)` against the theory
      direction; halve importance on conflict and emit `DIRECTION_CONFLICT:<factor>`.
-   - Callers (`api_mining` train path and `train_spk`) must pass
+   - Callers (the mining API train path and `train_spk`) must pass
      `factor_directions` from `scoring.get_factor_directions()` so the
-     cost/benefit chip actually affects training. Currently they do not.
+     benefit/cost setting actually affects training. They currently do not.
 5. **Purity / fallback cleanup**
    - Remove the in-function Django import used to obtain `EXPERT_WEIGHTS`;
-     require the caller to pass `expert_weights` (both current callers already
-     do).
-   - Make the degenerate-target fallback visible in the report instead of
-     always returning `"model": "random_forest"` (for example
-     `"method": "random_forest_fallback_no_signal"`), so the API does not label
-     an expert-only fallback as a trained RF model.
+     require the caller to pass `expert_weights` (both callers already do).
+   - Make the degenerate-target fallback visible in `report["model"]` instead
+     of always returning `"random_forest"` (for example
+     `"random_forest_fallback_no_signal"`), so the API does not label an
+     expert-only fallback as a trained RF model.
 6. **`train_spk` cleanup**
-   - It currently calls `mining.train_weights` twice. Call it once and reuse
-     the report for both console output and `model_report`.
-   - Ensure `model_name="random_forest"` is only set when the RF model
-     actually produced weights.
+   - It now calls `mining.train_weights` once and reuses the report; keep it
+     that way.
+   - Ensure `model_name="random_forest"` is only stored when the RF model
+     actually produced weights (already checked in the current implementation).
 
 ---
 
-## 2. Tests
+## 2. Test gaps
 
-### 2.1 `apps/analysis/tests/test_mining.py` (new, pure pytest)
+The suite currently covers SAW normalization/ranking, insights, JSON payload
+safety, and the basic RF weighting path. Add:
 
-- weights sum to 1 and contain exactly `saw.RISK_FACTORS`
-- synthetic 150-row frame where two factors dominate → top two weights match
+### 2.1 `apps/analysis/tests/test_mining.py` (extend)
+
 - alpha rules: n=20 → 0.0, n=60 → 0.3, n=150 → 0.5; explicit alpha wins
 - determinism: two calls produce identical `weights_final`
 - direction conflict → `DIRECTION_CONFLICT` + halved importance
@@ -105,36 +106,40 @@ The report currently has no OLS comparator. Add:
 
 ## 3. Docs
 
-- `CHANGELOG.md`: RF as primary weighting model, Pearson/OLS report-only,
-  `weights_final` values changed, existing versions not comparable, cost/benefit
-  moved to `FactorSetting`, new endpoints, new admin page. State the cutoff
-  explicitly: versions created before the first RF version remain valid for
-  scoring but are not comparable for reporting.
-- `docs/CONTRACT.md`: add `/api/v1/core/factors/<factor>/` and
-  `/api/v1/analysis/mining/...`, the `model_name` / `is_legacy` rule, and the
-  `INVALID_ACTIVE_PARAMS` fallback.
-- `apps/analysis/README.md`: update the module map (`preprocessing.py`,
-  `mining.py`), `train_spk` flags, and the current report shape.
-- `docs/audit_saw.md`: mark the weighting item resolved by Random Forest; keep
-  the `map_answers` duplicate-factor note open.
+Done (2026-12-03):
+
+- `README.md`, `apps/analysis/README.md`, and `DEPLOYMENT.md` describe the
+  current structure, local workflow, deployment targets, and test commands.
+- `docs/CONTRACT.md` includes the implemented core/mining/assessment endpoints.
+- `docs/audit_saw.md` and `docs/data_profile.md` carry implementation-status
+  notes; the duplicate `docs/system_design_logic.md` was removed.
+
+Remaining:
+
+- Cross-owner sign-off on any contract-shape changes added since the original
+  agreement.
 
 ---
 
 ## 4. Verification
 
 ```bash
-DATABASE_URL="sqlite:///:memory:" python manage.py check
-DATABASE_URL="sqlite:///:memory:" python manage.py migrate
-DATABASE_URL="sqlite:///:memory:" python -m pytest -q
-DATABASE_URL="sqlite:///:memory:" python manage.py test apps.core.tests apps.analysis
-python manage.py tailwind build
+# Full test suite (test_settings, throwaway SQLite)
+pytest
+
+# Django test runner alternative
+./dev.sh test apps.core.tests apps.projects apps.analysis
+
+# Production checks
+DJANGO_DEBUG=False ./.venv/bin/python manage.py check --deploy
+./.venv/bin/python manage.py makemigrations --check --dry-run
 ```
 
 Manual pass:
 
 1. `/portal/admin/data-mining/` as staff: upload a CSV → chips and preview
    appear.
-2. Train → inactive version with RF and OLS importances/comparators/metrics.
+2. Train → inactive version with RF metrics.
 3. Edit expert weights → final weights change, sum stays 1.
 4. Activate → `/assessment/` uses the new weights.
 5. Non-staff users get redirected/403 on every new endpoint/page.
@@ -143,9 +148,8 @@ Manual pass:
    `/assessment/`. Activate an RF version → legacy deactivates but keeps its
    fields; re-activate legacy → previous scores return.
 
-Note: `.env` points `DATABASE_URL` at Supabase and `analysis.0002` fails on a
-fresh PostgreSQL/Supabase database (`bigint` → `uuid`). Use SQLite for local
-verification; remote migrations are a separate deploy step.
+Note: do not point verification at the deployment database. Use SQLite via
+`test_settings` or `saw_dss/settings_local` only.
 
 ---
 
@@ -155,7 +159,7 @@ verification; remote migrations are a separate deploy step.
    factor answers (`factors[key] = number`); seeded `q01`–`q03` all map to
    `sleep_hours`, so only the last answer survives. Pre-existing scoring bug;
    fixing it changes assessment scores and should be a separate change.
-2. **CSV schema drift.** Training requires the six factors + `anxiety_score`.
+2. **CSV schema drift.** Training requires the seven factors + `anxiety_score`.
    Missing target → 400; extra columns are reported but ignored.
 3. **Small samples.** Under 30 valid rows the pipeline saves expert-only
    weights with `INSUFFICIENT_DATA`; the UI must not pretend a model was
@@ -177,25 +181,25 @@ verification; remote migrations are a separate deploy step.
 1. Add OLS/Pearson comparison data to `mining.py` and wire directions into
    training callers.
 2. Add the missing test files.
-3. Update docs.
+3. Obtain contract sign-off.
 4. Run the full verification pass.
 
 ---
 
 ## 7. Acceptance criteria
 
-- [ ] `train_spk` and the admin page produce identical weights for the same CSV.
-- [ ] `weights_data` comes from Random Forest importances; Pearson and OLS
-      appear only in the report.
+- [x] `pytest` discovers and passes all app tests.
+- [x] `weights_data` comes from Random Forest importances; expert fallback is
+      labelled explicitly.
 - [ ] Two training runs on the same file yield identical `weights_final`.
-- [ ] Every weight set sums to 1.0 (`±1e-9`) and contains exactly the six
+- [x] Every weight set sums to 1.0 (`±1e-9`) and contains exactly the seven
       factors.
 - [ ] Upload → preview → train → edit expert weights → activate works end to
       end without losing results on reload.
-- [ ] Only one `ParameterSPK` is active after activation.
-- [ ] Pre-existing versions are labelled `legacy`, never `random_forest`, and
+- [x] Only one `ParameterSPK` is active after activation.
+- [x] Pre-existing versions are labelled `legacy`, never `random_forest`, and
       keep their original weights/method values.
 - [ ] A legacy version remains activatable and scores identically to before;
       activating an RF version modifies none of its fields.
-- [ ] Malformed `weights_final` falls back to expert weights with
+- [x] Malformed `weights_final` falls back to expert weights with
       `INVALID_ACTIVE_PARAMS`, never a 500 or a zero-weight factor.

@@ -4,11 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 ### Changed
+- **Deployment target**: Primary production setup is a Debian laptop/server with SQLite, gunicorn, systemd (`deploy/saw-dss.service`), nginx (`deploy/nginx.conf`), and `deploy/deploy.sh`. EC2/PostgreSQL and Render remain documented alternatives.
+- **Branch configuration**: `main` is the deployment branch and reads configuration only from the process environment supplied by systemd's `EnvironmentFile`; `dev` is the local testing branch and reads the gitignored root `.env`. Local development on `main` uses `saw_dss/settings_local.py`. Never merge development settings into production.
+- **Testing setup**: `pytest` now collects all app tests (`apps/analysis/tests/` plus `apps/core/tests.py` and `apps/projects/tests.py`). `saw_dss.test_settings` enables `DEBUG` so plain-HTTP test requests are not redirected by production security settings.
 - **SAW normalization (breaking change)**: Changed from notebook-style normalization to fixed-range normalization per Opsi B implementation. Benefit criteria: `(x - min) / (max - min)`. Cost criteria: `(max - x) / (max - min)`. Results are clipped to [0,1]. Degenerate cases (all equal) return 0.0 for all alternatives.
 - **SAW scope (Opsi B)**: SAW computes score V from 7 risk factors: `study_hours`, `academic_performance`, `sleep_hours`, `physical_activity`, `burnout_score`, `financial_stress`, `family_expectation`. `burnout_score` is also used as a predictor in the Random Forest weighting step and remains part of symptom status S. Symptoms (`anxiety_score`, `stress_level`) are handled by the decision matrix with safety overrides.
 - **Column naming**: `study_hours_per_day` is now canonically `study_hours` across SAW, mining, expert weights, labels, and assessment questions. Old datasets using `study_hours_per_day` are accepted through a legacy alias; old saved parameters are migrated with `burnout_score` weight 0 until retrained.
 
 ### Added
+- **Health endpoint**: `/health` and `/health/` return `{"status": "ok"}` for proxy and service checks without touching the database.
+- **Local development workflow**: `dev.sh`, `.env.example`, and local SQLite defaults for running the app without production configuration.
 - **ParameterSPK model**: Versioned parameters for data-driven weights, thresholds, and validation metrics. Only one version active at a time.
 - **Symptom status computation**: S = (normalized_anxiety + normalized_burnout + normalized_stress)/3 with configurable scales.
 - **Decision matrix**: V x S categorization with safety overrides (O1 self_harm_flag, O2 anxiety_score >= 15, O3 S >= 0.80).
@@ -17,3 +22,10 @@ All notable changes to this project will be documented in this file.
 - **Mining/training infrastructure**: `train_spk` management command for computing data-driven weights from historical data.
 - **Extended SAW output**: V, per-factor contributions, dominant factors, S, decision category, overrides, parameter version.
 - **Safety overrides**: Hard override for critical safety cases resulting in TINDAK_LANJUT_SEGERA.
+
+### Fixed
+- **Admin feedback list**: The review page now renders the converted display rows (`items`) instead of raw model objects, so names, categories, satisfaction, timestamps, and messages appear correctly.
+
+### Removed
+- Empty `tests/test1.py` placeholder; tests live in each app's `tests.py` / `tests/` package.
+- Duplicate `docs/system_design_logic.md` (identical to `docs/design_plan.md`).

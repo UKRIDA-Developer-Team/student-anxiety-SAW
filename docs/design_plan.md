@@ -4,6 +4,11 @@
 
 Dokumen ini menjelaskan cara menambahkan data mining ke SAW yang sudah ada di proyek Django, khusus Opsi B: SAW hanya menilai 6 faktor risiko, sedangkan 3 gejala (`anxiety_score`, `burnout_score`, `stress_level`) dipakai untuk menurunkan bobot, validasi, dan status gejala. Fokusnya gambaran besar dan logika. Struktur API, endpoint, dan template tidak dirancang ulang: ikuti yang sudah ada di proyek.
 
+> **Catatan implementasi (2026-12-03):** implementasi final memakai **7 faktor
+> risiko** — `burnout_score` ikut dihitung di SAW sekaligus menjadi komponen
+> status gejala S. Dokumen ini dipertahankan sebagai rancangan awal; lihat
+> `CHANGELOG.md` dan `apps/analysis/README.md` untuk perilaku yang berlaku.
+
 ## 1. Alur besar
 
 Sistem dibagi dua jalur yang dipisah tegas: jalur offline menghasilkan parameter, jalur online memakai parameter itu untuk menilai satu siswa.

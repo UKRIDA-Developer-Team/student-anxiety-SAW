@@ -1,55 +1,93 @@
 # student-anxiety-SAW
-Sistem Rekomendasi Penanganan Kecemasan Siswa SMA Menggunakan Metode Simple Additive Weighting (SAW)
 
-## Project File Structure
+Sistem Rekomendasi Penanganan Kecemasan Siswa SMA Menggunakan Metode Simple
+Additive Weighting (SAW).
+
+## Project structure
+
 ```
-saw-dss-django/
-├── saw_dss/          # Project settings & config
+student-anxiety-SAW/
+├── saw_dss/              # Django project settings, URLs, WSGI/ASGI
 ├── apps/
-│   ├── core/         # Auth, dashboard
-│   ├── projects/     # Project CRUD + API
-│   └── analysis/     # SAW algorithm + results
-├── templates/        # Tailwind HTML templates
-├── static/           # CSS, JS, images
-├── tests/            # Pytest suite
-├── docs/             # API & setup guides
-├── requirements.txt  # 20+ dependencies
-└── DEPLOYMENT.md     # Render guide
+│   ├── core/             # Public pages, admin portal, questions, feedback
+│   ├── projects/         # Project/criteria/alternative API
+│   └── analysis/         # SAW, mining, scoring, decision logic, results
+│       ├── services/     # Pure scoring/mining services
+│       └── tests/        # Analysis test modules
+├── templates/ static/ theme/
+├── docs/                 # Contract, design, audit and data notes
+├── deploy/               # systemd, nginx and deploy script
+├── raw_data/             # Example/cleaned datasets
+├── manage.py
+├── dev.sh                # Local management-command wrapper
+├── DEPLOYMENT.md         # Laptop/EC2/Render deployment guide
+└── requirements.txt
 ```
 
-## Setup
-### clone / cd into project
+Tests live next to the app they cover (`apps/*/tests.py` and
+`apps/analysis/tests/`). There is no top-level `tests/` package.
+
+## Local setup
+
 1. `python -m venv .venv`
-2. `source .venv/bin/activate`        
-For Windows: `.venv\Scripts\activate`
-
+2. `source .venv/bin/activate` — on Windows: `.venv\Scripts\activate`
 3. `pip install -r requirements.txt`
+4. `cp .env.example .env` — the template holds local values (`DEBUG=True`,
+   empty `DATABASE_URL` → SQLite). The real `.env` is gitignored.
 
-### environment variables
-`cp .env.example .env` — the template holds local-dev values (`DEBUG=True`,
-empty `DATABASE_URL` → SQLite). The real `.env` is gitignored.
+`.env` is the local development configuration. Never commit it, and never
+copy development values onto the deployment server.
 
-### database (local development)
-1. `./dev.sh migrate`
-2. `./dev.sh createsuperuser`
+### Database
 
-`dev.sh` sets `DJANGO_SETTINGS_MODULE=saw_dss.settings_local`, which loads
-`.env` and leaves the production settings module untouched.
+```bash
+./dev.sh migrate
+./dev.sh createsuperuser
+```
 
-### static assets (Tailwind)
-`npm install --prefix theme/static_src`   # only if a Tailwind theme app exists
-`./dev.sh tailwind build`                 # or `npm run build` in the theme dir
+`dev.sh` selects the virtualenv's Python. On `main` it uses
+`saw_dss.settings_local`, which loads the root `.env` and then imports the
+production settings unchanged; the `dev` branch reads the root `.env` directly.
+Both branches keep the server settings free of local values.
 
-`./dev.sh collectstatic --noinput`
+### Static assets (Tailwind)
 
-### run server (local development)
-`./dev.sh runserver` — then open http://127.0.0.1:8000
+```bash
+npm install --prefix theme/static_src
+./dev.sh tailwind build
+./dev.sh collectstatic --noinput
+```
 
-### tests
-`pytest` (uses a throwaway test.sqlite3, never the remote database)
+### Run the development server
 
-## Deployment
-Production (`main` on the Debian box) reads configuration from the process
-environment via systemd's `EnvironmentFile`; `saw_dss/settings.py` never reads
-`.env` itself. See DEPLOYMENT.md for server setup and `./deploy/deploy.sh` for
-updates. Develop on `dev`, merge to `main`, then run the deploy script.
+```bash
+./dev.sh runserver      # http://127.0.0.1:8000
+```
+
+## Tests
+
+```bash
+pytest                  # all app tests; uses the throwaway test.sqlite3
+```
+
+`pytest.ini` points at `saw_dss.test_settings`, which never touches the
+database configured in `.env`. Django-style tests can also be run directly:
+
+```bash
+./dev.sh test apps.core.tests apps.projects apps.analysis
+```
+
+## Branches and deployment
+
+- **`main` is the deployment branch.** Production configuration is supplied by
+  systemd's `EnvironmentFile` on the server; `saw_dss/settings.py` reads only
+  the process environment. Do not commit server settings, URLs, or `.env`
+  values.
+- **`dev` is the local testing branch.** It runs against local SQLite with the
+  gitignored root `.env`.
+
+Promote application code from `dev` to `main`, but keep each branch's settings
+module intact — never merge development settings into production.
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for server setup, updates, and
+`./deploy/deploy.sh`.

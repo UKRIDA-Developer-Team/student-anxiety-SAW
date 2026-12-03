@@ -1,6 +1,25 @@
 # Audit SAW (Existing Codebase)
 
-Tanggal: 2026-10-28
+Tanggal audit: 2026-10-28
+Status terakhir: 2026-12-03 — sebagian besar temuan sudah diselesaikan.
+Dokumen ini dipertahankan sebagai catatan historis; status implementasi ada di
+bagian di bawah.
+
+## Status implementasi (2026-12-03)
+- Normalisasi SAW sudah memakai rentang tetap `(x-min)/(max-min)` /
+  `(max-x)/(max-min)` dan di-clip ke `[0,1]`.
+- SAW memakai 7 faktor risiko: `study_hours`, `academic_performance`,
+  `sleep_hours`, `physical_activity`, `burnout_score`, `financial_stress`,
+  `family_expectation`. `burnout_score` juga ikut membentuk status gejala S.
+- `ParameterSPK` sudah ada, dengan versi aktif, cache, fallback bobot pakar,
+  dan peringatan `NO_ACTIVE_PARAMS` / `INVALID_ACTIVE_PARAMS`.
+- Status gejala S, matriks keputusan V x S, override keselamatan O1–O3, faktor
+  dominan, dan rekomendasi berbasis aturan sudah diimplementasikan.
+- Modul mining (`services/mining.py`) dan command `train_spk` sudah ada.
+- Test suite sekarang berjalan lewat `pytest` untuk seluruh app.
+- Yang masih terbuka: komparator OLS/Pearson di laporan mining dan beberapa
+  test gap; lihat `IMPL_PLAN.md`. Catatan bug jawaban faktor ganda juga masih
+  terbuka.
 
 ## Temuan Umum
 - Arsitektur saat ini: Django + DRF. Modul SAW terpisah di `apps/analysis/services/saw.py` (pure SAW). 

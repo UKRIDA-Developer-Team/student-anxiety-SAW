@@ -46,10 +46,10 @@ class Project(models.Model):
 class Criterion(models.Model):
     """
     One SAW criterion (column). `type` decides the normalization formula:
-      - benefit: x / max(x)
-      - cost:    (max(x) - x) / (max(x) - min(x))
-    `name` must match the key used in the raw values dict/row passed
-    into the SAW service functions (e.g. "sleep_hours").
+      - benefit: (x - min) / (max - min)
+      - cost:    (max - x) / (max - min)
+    Results are clipped to [0, 1]. `name` must match the key used in the raw
+    values dict/row passed into the SAW service functions (e.g. "sleep_hours").
     """
 
     class CriterionType(models.TextChoices):

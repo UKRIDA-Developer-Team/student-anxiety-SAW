@@ -15,8 +15,8 @@ side(s) before it is merged.
 
 | Role | Owns | Primary app(s) |
 |---|---|---|
-| DSS Engineer | SAW algorithm service, scoring, ranking | `apps/analysis/services/saw.py`, `AnalysisRun`, `NormalizedValue`, `WeightedScore`, `FinalScore`, `SensitivityAnalysis` |
-| Data Mining Engineer | Preprocessing, validation, cleaning pipeline | `apps/analysis/services/preprocessing.py` (new), raw → `CriterionValue` |
+| DSS Engineer | SAW algorithm, scoring, decision matrix, ranking | `apps/analysis/services/saw.py`, `scoring.py`, `decision.py`, `recommendations.py`, `AnalysisRun`, `AssessmentResult` |
+| Data Mining Engineer | Preprocessing, validation, weighting pipeline | `apps/analysis/services/preprocessing.py`, `mining.py`, `parameters.py`, `MiningDataset`, `ParameterSPK` |
 | Frontend Dev A — Inputs & Data/Form Management | Project setup, criteria/alternative entry, data upload forms | Templates + views under `apps/projects/`, `apps/core/` |
 | Frontend Dev B — Analysis Outputs | Rankings, charts, result presentation | Templates + views consuming `apps/analysis/` API/results endpoints |
 
@@ -174,10 +174,15 @@ record is server-side.
 | Method | Endpoint | Purpose |
 |---|---|---|
 | POST | `/api/v1/projects/{id}/analysis/run/` | Trigger a SAW `AnalysisRun` on validated data |
-| GET | `/api/v1/projects/{id}/analysis/runs/` | List past runs |
-| GET | `/api/v1/analysis/runs/{run_id}/` | Run detail incl. status |
-| GET | `/api/v1/analysis/runs/{run_id}/results/` | Final ranked results |
-| GET | `/api/v1/analysis/runs/{run_id}/sensitivity/` | Sensitivity analysis (if requested) |
+| GET | `/api/v1/projects/{id}/analysis/runs/` | List past runs for a project |
+| GET | `/api/v1/analysis/analysis/runs/{run_id}/` | Run detail incl. status |
+| GET | `/api/v1/analysis/analysis/runs/{run_id}/results/` | Final ranked results |
+| GET | `/api/v1/analysis/analysis/runs/{run_id}/sensitivity/` | Sensitivity analysis (planned; not implemented yet) |
+
+> The `analysis/analysis/...` segment is the current mounted path: `saw_dss`
+> includes `apps.analysis.api_urls` under `/api/v1/analysis/`, and that module
+> prefixes its run routes with `analysis/`. Keep using the named routes rather
+> than hardcoding the doubled segment in new clients.
 
 `AnalysisRun` shape:
 ```json
@@ -217,6 +222,50 @@ record is server-side.
 ```
 > This is a decision-support ranking, not a diagnosis. Frontend B must not
 > add clinical/diagnostic language around these results (ruleset §5).
+
+### 3.4 Implemented assessment, mining, and core endpoints
+
+These were added after the original contract and are part of the current API.
+
+**Assessment**
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/v1/analysis/assess/` (alias `/assessment/`) | Score one student assessment from question answers |
+| GET | `/api/v1/analysis/results/public/{run_id}/` | Public result payload for a stored assessment |
+
+Assessment response includes `run_id`, `V`, `S`, factor scores/contributions,
+dominant factors, `category`/`category_label`, override information, and
+recommendations. It is a screening aid, not a diagnosis.
+
+**Core configuration**
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET/POST | `/api/v1/core/questions/` | List/create questionnaire questions |
+| PATCH/DELETE | `/api/v1/core/questions/{code}/` | Update/delete a question by code |
+| PATCH | `/api/v1/core/factors/{factor_key}/` | Set a factor's benefit/cost direction |
+
+**Mining / parameter versions**
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET/POST | `/api/v1/analysis/mining/datasets/` | List/upload CSV mining datasets |
+| GET/DELETE | `/api/v1/analysis/mining/datasets/{id}/` | Dataset detail/delete |
+| POST | `/api/v1/analysis/mining/datasets/{id}/train/` | Start background training |
+| GET | `/api/v1/analysis/mining/parameters/{id}/` | Parameter version detail |
+| PATCH | `/api/v1/analysis/mining/parameters/{id}/expert-weights/` | Edit/recompute expert weights |
+| POST | `/api/v1/analysis/mining/parameters/{id}/activate/` | Activate one version |
+
+Rules for parameter versions:
+
+- Only one `ParameterSPK` is active at a time.
+- `model_name="random_forest"` means RF actually produced the stored weights.
+  Versions with no model report, or with a non-RF model name, are `is_legacy`.
+- A malformed active `weights_final` falls back to expert weights and reports
+  `INVALID_ACTIVE_PARAMS`; it must never raise or produce a zero-weight factor.
+- With no active version, scoring uses expert weights and reports
+  `NO_ACTIVE_PARAMS`.
 
 ---
 
