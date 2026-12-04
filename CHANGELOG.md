@@ -25,6 +25,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - **Admin feedback list**: The review page now renders the converted display rows (`items`) instead of raw model objects, so names, categories, satisfaction, timestamps, and messages appear correctly.
+- **Admin dashboard detail modal**: Rebuilt the question-score and SAW factor tables without chaining `Element.append()` (which returns `undefined`), added separate render-error handling and explicit HTTP/JSON error messages, and cache-busted the dashboard script URL in DEBUG so browsers stop running a stale copy after JS changes.
 
 ### Removed
 - Empty `tests/test1.py` placeholder; tests live in each app's `tests.py` / `tests/` package.

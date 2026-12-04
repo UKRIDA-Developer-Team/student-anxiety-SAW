@@ -98,6 +98,16 @@ class AdminDashboardTests(TestCase):
         self.assertContains(res, "Ringkasan Evaluasi")
         self.assertContains(res, "Aktivitas Responden Terbaru")
 
+    @override_settings(DEBUG=True)
+    def test_script_dashboard_memakai_cache_buster_saat_debug(self):
+        """Di DEBUG nama file tidak ber-hash, jadi URL diberi versi mtime."""
+        self.client.force_login(self.admin)
+        res = self.client.get(self.url)
+        self.assertRegex(
+            res.content.decode(),
+            r"/static/js/admin_dashboard\.js\?v=\d+",
+        )
+
     def test_filter_dan_pagination(self):
         self.client.force_login(self.admin)
         res = self.client.get(self.url, {"klasifikasi": "kurang_baik", "page": 2, "range": 30})

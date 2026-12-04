@@ -151,8 +151,19 @@
       var url = urlTemplate.replace(PLACEHOLDER, encodeURIComponent(responseId));
       fetch(url, { headers: { "Accept": "application/json" }, credentials: "same-origin" })
         .then(function (res) {
-          if (!res.ok) throw res;
-          return res.json();
+          if (!res.ok) {
+            var httpError = new Error("HTTP " + res.status);
+            httpError.status = res.status;
+            throw httpError;
+          }
+          // Bila sesi berakhir, server bisa mengembalikan halaman HTML
+          // (login) dengan status 200; jangan laporkan itu sebagai sukses.
+          return res.json().catch(function () {
+            var parseError = new Error("Respons bukan JSON (HTTP " + res.status + ")");
+            parseError.status = res.status;
+            parseError.notJson = true;
+            throw parseError;
+          });
         })
         .then(function (detail) {
           try {
@@ -179,14 +190,18 @@
             tampilkanGagal("Detail evaluasi berhasil dimuat, tetapi gagal ditampilkan.");
           }
         })
-        .catch(function (xhr) {
+        .catch(function (err) {
+          console.error("Gagal memuat detail evaluasi", err);
           var detail;
-          if (xhr && xhr.status === 404) {
+          if (err && err.notJson) {
+            detail = "Server mengirim halaman non-JSON (kode " + err.status +
+              "). Muat ulang halaman lalu masuk kembali.";
+          } else if (err && err.status === 404) {
             detail = "Data respons tidak ditemukan.";
-          } else if (xhr && xhr.status) {
-            detail = "Gagal memuat detail evaluasi (kode " + xhr.status + ").";
+          } else if (err && err.status) {
+            detail = "Gagal memuat detail evaluasi (kode " + err.status + ").";
           } else {
-            detail = "Gagal memuat detail evaluasi. Silakan coba lagi.";
+            detail = "Gagal memuat detail evaluasi: koneksi ke server terputus.";
           }
           tampilkanGagal(detail);
         });
