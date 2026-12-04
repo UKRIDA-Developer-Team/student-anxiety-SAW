@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 - **Column naming**: `study_hours_per_day` is now canonically `study_hours` across SAW, mining, expert weights, labels, and assessment questions. Old datasets using `study_hours_per_day` are accepted through a legacy alias; old saved parameters are migrated with `burnout_score` weight 0 until retrained.
 
 ### Added
+- **Turudulu deploy variant**: `deploy/deploy-turudulu.sh` loads `/etc/turudulu.env`, runs management commands as the `turudulu.service` user, collects static files, restarts the unit, and can purge Cloudflare after a deploy.
 - **Health endpoint**: `/health` and `/health/` return `{"status": "ok"}` for proxy and service checks without touching the database.
 - **Local development workflow**: `dev.sh`, `.env.example`, and local SQLite defaults for running the app without production configuration.
 - **ParameterSPK model**: Versioned parameters for data-driven weights, thresholds, and validation metrics. Only one version active at a time.

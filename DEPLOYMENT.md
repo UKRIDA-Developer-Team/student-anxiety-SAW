@@ -146,6 +146,21 @@ sudo -iu deploy && cd /opt/student-anxiety-SAW && ./deploy/deploy.sh
 and `migrate`, and restarts the service. SQLite migrations run in place; the
 file is never recreated.
 
+### Updating the `turudulu` server
+
+That host uses `turudulu.service` with its environment in
+`/etc/turudulu.env`, so use the dedicated variant instead of `deploy.sh`:
+
+```bash
+sudo ./deploy/deploy-turudulu.sh
+```
+
+It loads `/etc/turudulu.env` before running Django management commands, runs
+them as the service user, collects static files, and restarts
+`turudulu.service`. Override `SERVICE_NAME`, `ENV_FILE`, `SKIP_PULL`, or
+`SKIP_INSTALL` when needed. If `CF_ZONE_ID` and `CF_API_TOKEN` are set, it
+also purges the Cloudflare cache after the restart.
+
 ## AWS EC2 (alternative)
 
 Same layout as the laptop (systemd + nginx + `deploy.sh`), except the
