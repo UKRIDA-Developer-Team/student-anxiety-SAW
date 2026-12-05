@@ -17,6 +17,84 @@
   }
   var csrftoken = getCookie('csrftoken');
 
+  // Data lengkap pertanyaan (teks, section, faktor, kriteria, opsi) dipasang
+  // oleh template lewat json_script. Tanpa ini modal edit hanya bisa menebak
+  // isi form dari atribut baris tabel, yang tidak memuat semua field.
+  var questionsById = {};
+  var questionsDataEl = document.getElementById('questions-data');
+  if (questionsDataEl) {
+    try {
+      var parsedQuestions = JSON.parse(questionsDataEl.textContent);
+      (parsedQuestions || []).forEach(function (q) {
+        if (q && q.id !== undefined && q.id !== null) {
+          questionsById[String(q.id)] = q;
+        }
+      });
+    } catch (err) {
+      questionsById = {};
+    }
+  }
+
+  function setSelectValue(select, value) {
+    if (!select) return;
+    var next = value === undefined || value === null ? '' : String(value);
+    if (next && !Array.prototype.some.call(select.options, function (opt) {
+      return opt.value === next;
+    })) {
+      var fallback = document.createElement('option');
+      fallback.value = next;
+      fallback.textContent = next;
+      select.appendChild(fallback);
+    }
+    select.value = next;
+  }
+
+  function setOptionFields(opsi) {
+    var byCode = {};
+    (opsi || []).forEach(function (opt) {
+      if (opt && opt.kode) byCode[String(opt.kode).toUpperCase()] = opt;
+    });
+    ['A', 'B', 'C', 'D'].forEach(function (kode) {
+      var opt = byCode[kode];
+      var label = document.querySelector('input[name="label_' + kode + '"]');
+      var bobot = document.querySelector('input[name="bobot_' + kode + '"]');
+      if (label) label.value = opt ? (opt.label || opt.teks || '') : '';
+      if (bobot) {
+        bobot.value = opt && opt.bobot !== undefined && opt.bobot !== null
+          ? opt.bobot
+          : '';
+      }
+    });
+  }
+
+  function fillForm(data) {
+    var form = document.getElementById('question-form');
+    if (!form) return;
+    // Reset dulu supaya nilai dari edit/tambah sebelumnya tidak tertinggal.
+    form.reset();
+
+    setSelectValue(document.getElementById('question-section'), data.section_code || '');
+    setSelectValue(document.getElementById('question-type'), data.tipe || data.question_type || '');
+    setSelectValue(document.getElementById('question-factor'), data.factor_key || data.faktor || '');
+
+    var teksInput = document.getElementById('question-teks');
+    if (teksInput) teksInput.value = data.teks || '';
+    var catatanInput = document.getElementById('question-catatan');
+    if (catatanInput) catatanInput.value = data.catatan || '';
+    var judulInput = document.getElementById('question-judul');
+    if (judulInput) judulInput.value = '';
+
+    setOptionFields(data.opsi);
+
+    updateCriterionUI();
+    if ((data.tipe || data.question_type) === 'factor') {
+      setSelectValue(
+        document.getElementById('question-criterion'),
+        data.criterion_type === 'cost' ? 'cost' : 'benefit'
+      );
+    }
+  }
+
   function openModal() {
     var modal = document.getElementById('question-modal');
     if (!modal) return;
@@ -49,9 +127,9 @@
       form.dataset.id = '';
       document.getElementById('question-modal-title').textContent = 'Tambah Pertanyaan';
       document.getElementById('question-modal-submit').querySelector('span').textContent = 'Tambah Pertanyaan';
-      // Hide section new input if needed
       var judul = document.getElementById('question-judul');
       if (judul) judul.value = '';
+      setOptionFields([]);
       updateCriterionUI();
       openModal();
     });
@@ -61,37 +139,25 @@
     btn.addEventListener('click', function (e) {
       e.stopPropagation();
       var id = btn.getAttribute('data-question-id');
-      var row = document.querySelector('tr[data-question-id="' + id + '"]');
       var form = document.getElementById('question-form');
       if (!form) return;
       form.dataset.mode = 'edit';
       form.dataset.id = id;
       document.getElementById('question-modal-title').textContent = 'Edit Pertanyaan';
       document.getElementById('question-modal-submit').querySelector('span').textContent = 'Simpan Perubahan';
-      // Try to fill from row data attributes if available
-      if (row) {
-        // section
-        var sectionCode = row.getAttribute('data-section-code') || '';
-        var sectionSel = document.getElementById('question-section');
-        if (sectionSel) sectionSel.value = sectionCode;
-        // type
-        var type = row.getAttribute('data-type') || '';
-        var typeSel = document.getElementById('question-type');
-        if (typeSel) typeSel.value = type;
-        // factor
-        var factor = row.getAttribute('data-factor-key') || row.getAttribute('data-faktor') || '';
-        var factorSel = document.getElementById('question-factor');
-        if (factorSel) factorSel.value = factor;
-        // criterion
-        var crit = row.getAttribute('data-criterion-type') || 'benefit';
-        var critSel = document.getElementById('question-criterion');
-        if (critSel) critSel.value = crit;
-        // teks
-        var teks = row.querySelector('.line-clamp-2');
+
+      var data = questionsById[String(id)];
+      if (data) {
+        fillForm(data);
+      } else {
+        // Fallback bila data JSON tidak tersedia: minimal isi teks dari baris.
+        var row = document.querySelector('tr[data-question-id="' + id + '"]');
+        var teks = row ? row.querySelector('.line-clamp-2') : null;
         var teksInput = document.getElementById('question-teks');
         if (teksInput && teks) teksInput.value = teks.textContent.trim();
+        setOptionFields([]);
+        updateCriterionUI();
       }
-      updateCriterionUI();
       openModal();
     });
   });
