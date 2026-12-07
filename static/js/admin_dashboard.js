@@ -42,11 +42,16 @@
         : "bg-brand-100 text-brand-900";
       var label = detail.kategori && detail.kategori.label ? detail.kategori.label : "-";
 
+      var skorText = "Belum terukur";
+      if (typeof detail.skor === "number" && isFinite(detail.skor)) {
+        skorText = "Skor: " + fmt(detail.skor) + " / " + (detail.max_skor || 21);
+      }
+
       var card = el("div", "grid grid-cols-2 gap-3 sm:grid-cols-4");
       [
         ["ID", detail.resp_id || detail.id],
         ["Waktu", detail.waktu || "-"],
-        ["Skor Kecemasan", "Skor: " + fmt(detail.skor) + " / " + (detail.max_skor || 21)],
+        ["Skor Kecemasan", skorText],
         ["Kategori", label],
       ].forEach(function (item, i) {
         var cell = el("div", "rounded-xl border border-brand-100 bg-brand-50/60 p-3");
@@ -111,11 +116,18 @@
 
       var tbody = el("tbody");
       peringkat.forEach(function (item) {
+        var factorLabel = item.faktor + (item.dominan ? " (dominan)" : "")
+          + (item.fallback ? " (fallback)" : "");
+        var scoreText = item.fallback ? "tidak diukur" : fmt(item.skor);
+        var contributionText = item.fallback
+          ? fmt(item.kontribusi) + " (netral)"
+          : fmt(item.kontribusi);
+
         var row = el("tr", "border-t border-brand-100");
         row.append(el("td", "px-2 py-2 text-center font-bold", "#" + item.peringkat));
-        row.append(el("td", "px-2 py-2 font-medium", item.faktor + (item.dominan ? " (dominan)" : "")));
-        row.append(el("td", "px-2 py-2 text-center", fmt(item.skor)));
-        row.append(el("td", "px-2 py-2 text-center", fmt(item.kontribusi)));
+        row.append(el("td", "px-2 py-2 font-medium", factorLabel));
+        row.append(el("td", "px-2 py-2 text-center", scoreText));
+        row.append(el("td", "px-2 py-2 text-center", contributionText));
         tbody.append(row);
       });
       table.append(tbody);

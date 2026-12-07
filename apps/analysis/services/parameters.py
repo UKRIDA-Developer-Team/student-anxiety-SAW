@@ -10,6 +10,11 @@ from django.core.cache import cache
 
 from apps.analysis.models import ParameterSPK
 from apps.analysis.services import saw
+from apps.analysis.services.scoring_config import (
+    DEFAULT_THRESHOLDS,
+    FACTOR_FALLBACK_R,
+    SYMPTOM_SCALES,
+)
 
 
 # Expert weights as per plan (temporary, replace with AHP)
@@ -26,21 +31,27 @@ EXPERT_WEIGHTS = {
 # Alternative names mapping
 WEIGHT_KEYS = list(EXPERT_WEIGHTS.keys())
 
-# Thresholds
-DEFAULT_THRESHOLDS = {
-    "v_low": 0.35,
-    "v_high": 0.60,
-    "s_high": 0.50,
-    "s_critical": 0.80,
-    "dominant_r_threshold": 0.70,
-}
+__all__ = [
+    "DEFAULT_THRESHOLDS",
+    "EXPERT_WEIGHTS",
+    "SYMPTOM_SCALES",
+    "get_active_parameters",
+    "invalidate_parameters_cache",
+]
 
-# Symptom scales
-SYMPTOM_SCALES = {
-    "anxiety_score": {"min": 0, "max": 21},
-    "burnout_score": {"min": 0, "max": 10},
-    "stress_level": {"min": 1, "max": 10},
-}
+
+def _normalize_weights(weights):
+    total = sum(float(v) for v in weights.values())
+    if total <= 0:
+        return dict(weights)
+    return {key: float(value) / total for key, value in weights.items()}
+
+
+def _weights_are_normalized(weights, tolerance=1e-6):
+    try:
+        return abs(sum(float(v) for v in weights.values()) - 1.0) <= tolerance
+    except Exception:
+        return False
 
 
 def _validate_weights_final(weights_final):
@@ -65,6 +76,41 @@ def _validate_weights_final(weights_final):
         return False
 
 
+def _merged_thresholds(param_thresholds):
+    thresholds = dict(DEFAULT_THRESHOLDS)
+    if isinstance(param_thresholds, dict):
+        thresholds.update(param_thresholds)
+    return thresholds
+
+
+def _param_config(param):
+    return param.config if isinstance(getattr(param, "config", None), dict) else {}
+
+
+def _parameter_result(param, weights_final, warnings, *, has_active=True):
+    model_name = getattr(param, "model_name", None)
+    config = _param_config(param)
+    return {
+        "version": str(param.version),
+        "weights_final": dict(weights_final),
+        "weights_expert": param.weights_expert or dict(EXPERT_WEIGHTS),
+        "weights_data": param.weights_data or {},
+        "thresholds": _merged_thresholds(param.thresholds),
+        "alpha": param.alpha,
+        "n_samples": param.n_samples,
+        "method": param.method,
+        "warnings": warnings,
+        "has_active": has_active,
+        "model_name": model_name,
+        "is_legacy": (
+            not getattr(param, "model_report", None)
+            or model_name != "random_forest"
+        ),
+        "criterion_ranges": config.get("criterion_ranges") or {},
+        "factor_fallback_r": config.get("factor_fallback_r", FACTOR_FALLBACK_R),
+    }
+
+
 def get_active_parameters(force_refresh: bool = False) -> Dict[str, Any]:
     cache_key = "saw_active_parameters"
     if not force_refresh:
@@ -76,9 +122,10 @@ def get_active_parameters(force_refresh: bool = False) -> Dict[str, Any]:
         param = ParameterSPK.objects.filter(is_active=True).first()
         if param:
             weights_final = param.weights_final or dict(EXPERT_WEIGHTS)
+            warnings = list(param.warnings or [])
+
             if not _validate_weights_final(weights_final):
-                # Fallback to expert weights with warning
-                warnings = list(param.warnings or [])
+                # Fallback to expert weights with warning.
                 warnings.append("INVALID_ACTIVE_PARAMS")
                 try:
                     import logging
@@ -87,39 +134,28 @@ def get_active_parameters(force_refresh: bool = False) -> Dict[str, Any]:
                     logger.warning(f"INVALID_ACTIVE_PARAMS for version {param.version}")
                 except Exception:
                     pass
-                result = {
-                    "version": str(param.version),
-                    "weights_final": dict(EXPERT_WEIGHTS),
-                    "weights_expert": param.weights_expert or dict(EXPERT_WEIGHTS),
-                    "weights_data": param.weights_data or {},
-                    "thresholds": param.thresholds or dict(DEFAULT_THRESHOLDS),
-                    "alpha": param.alpha,
-                    "n_samples": param.n_samples,
-                    "method": param.method,
-                    "warnings": warnings,
-                    "has_active": True,
-                    "model_name": getattr(param, "model_name", None),
-                    "is_legacy": (not getattr(param, "model_report", None) or getattr(param, "model_name", None) != "random_forest"),
-                }
+                result = _parameter_result(
+                    param, dict(EXPERT_WEIGHTS), warnings, has_active=True
+                )
                 cache.set(cache_key, result, timeout=300)
                 return result
 
-            model_name = getattr(param, "model_name", None)
-            is_legacy = (not getattr(param, "model_report", None) or model_name != "random_forest")
-            result = {
-                "version": str(param.version),
-                "weights_final": dict(weights_final),
-                "weights_expert": param.weights_expert or dict(EXPERT_WEIGHTS),
-                "weights_data": param.weights_data or {},
-                "thresholds": param.thresholds or dict(DEFAULT_THRESHOLDS),
-                "alpha": param.alpha,
-                "n_samples": param.n_samples,
-                "method": param.method,
-                "warnings": list(param.warnings or []),
-                "has_active": True,
-                "model_name": model_name,
-                "is_legacy": is_legacy,
-            }
+            if not _weights_are_normalized(weights_final):
+                # Weights need not be stored exactly at 1.0; normalize a copy
+                # so V stays on the documented 0..1 scale.
+                warnings.append("WEIGHTS_NOT_NORMALIZED")
+                weights_final = _normalize_weights(weights_final)
+                try:
+                    import logging
+
+                    logger = logging.getLogger(__name__)
+                    logger.warning(
+                        "WEIGHTS_NOT_NORMALIZED for version %s", param.version
+                    )
+                except Exception:
+                    pass
+
+            result = _parameter_result(param, weights_final, warnings)
             cache.set(cache_key, result, timeout=300)
             return result
     except Exception:
@@ -139,6 +175,8 @@ def get_active_parameters(force_refresh: bool = False) -> Dict[str, Any]:
         "has_active": False,
         "model_name": None,
         "is_legacy": True,
+        "criterion_ranges": {},
+        "factor_fallback_r": FACTOR_FALLBACK_R,
     }
     cache.set(cache_key, result, timeout=60)
     return result

@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 ### Changed
+- **Assessment fallbacks and coverage warnings (breaking change)**: Questionnaire options are now treated as risk points, normalized against each question's own option scale, and averaged per factor. This fixes the inverted `sleep_hours` / `physical_activity` results. Factors without an answer use the neutral midpoint `r = 0.5` instead of `0.0` and are excluded from dominant factors/recommendations. Missing symptoms are excluded from `S`; when none are measured, `S` is `null`, O2/O3 are skipped, and the decision uses the low-symptom branch. New warning codes (`MISSING_FACTOR`, `FACTOR_FALLBACK`, `MISSING_SYMPTOM`, `NO_SYMPTOM_DATA`, `NO_QUESTIONS_FOR_FACTOR`, `UNMAPPED_QUESTION`, `UNKNOWN_FACTOR`, `QUESTION_WITHOUT_OPTIONS`, `WEIGHTS_NOT_NORMALIZED`) are returned in the assessment payload. The result page and admin dashboard show "tidak diukur" / "Belum terukur" instead of fabricated `0` values.
+
 - **Deployment target**: Primary production setup is a Debian laptop/server with SQLite, gunicorn, systemd (`deploy/saw-dss.service`), nginx (`deploy/nginx.conf`), and `deploy/deploy.sh`. EC2/PostgreSQL and Render remain documented alternatives.
 - **Branch configuration**: `main` is the deployment branch and reads configuration only from the process environment supplied by systemd's `EnvironmentFile`; `dev` is the local testing branch and reads the gitignored root `.env`. Local development on `main` uses `saw_dss/settings_local.py`. Never merge development settings into production.
 - **Testing setup**: `pytest` now collects all app tests (`apps/analysis/tests/` plus `apps/core/tests.py` and `apps/projects/tests.py`). `saw_dss.test_settings` enables `DEBUG` so plain-HTTP test requests are not redirected by production security settings.
@@ -31,3 +33,4 @@ All notable changes to this project will be documented in this file.
 ### Removed
 - Empty `tests/test1.py` placeholder; tests live in each app's `tests.py` / `tests/` package.
 - Duplicate `docs/system_design_logic.md` (identical to `docs/design_plan.md`).
+- Superseded issue notes in `docs/asses_output_issue.md`; `IMPL_PLAN.md` is the single plan of record.

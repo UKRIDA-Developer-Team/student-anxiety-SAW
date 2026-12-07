@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
+from . import scoring_config
+
 
 # Decision matrix
 # V levels: low < 0.35, medium 0.35-0.60, high > 0.60
@@ -29,10 +31,9 @@ SEVERITY_ORDER = {
 
 
 def classify_v(V: float, thresholds: Dict[str, float] = None) -> str:
-    if thresholds is None:
-        thresholds = {"v_low": 0.35, "v_high": 0.60}
-    v_low = thresholds.get("v_low", 0.35)
-    v_high = thresholds.get("v_high", 0.60)
+    thresholds = thresholds or scoring_config.DEFAULT_THRESHOLDS
+    v_low = thresholds.get("v_low", scoring_config.DEFAULT_THRESHOLDS["v_low"])
+    v_high = thresholds.get("v_high", scoring_config.DEFAULT_THRESHOLDS["v_high"])
     if V > v_high:
         return "high"
     elif V < v_low:
@@ -41,10 +42,11 @@ def classify_v(V: float, thresholds: Dict[str, float] = None) -> str:
         return "medium"
 
 
-def classify_s(S: float, thresholds: Dict[str, float] = None) -> str:
-    if thresholds is None:
-        thresholds = {"s_high": 0.50}
-    s_high = thresholds.get("s_high", 0.50)
+def classify_s(S: Optional[float], thresholds: Dict[str, float] = None) -> str:
+    if S is None:
+        return "unknown"
+    thresholds = thresholds or scoring_config.DEFAULT_THRESHOLDS
+    s_high = thresholds.get("s_high", scoring_config.DEFAULT_THRESHOLDS["s_high"])
     if S >= s_high:
         return "high"
     else:
@@ -52,60 +54,76 @@ def classify_s(S: float, thresholds: Dict[str, float] = None) -> str:
 
 
 def compute_symptom_status(
-    anxiety_score: float = 0,
-    burnout_score: float = 0,
-    stress_level: float = 0,
+    anxiety_score: Optional[float] = None,
+    burnout_score: Optional[float] = None,
+    stress_level: Optional[float] = None,
     scales: Dict[str, Dict[str, float]] = None,
 ) -> Dict[str, Any]:
-    if scales is None:
-        scales = {
-            "anxiety_score": {"min": 0, "max": 21},
-            "burnout_score": {"min": 0, "max": 10},
-            "stress_level": {"min": 1, "max": 10},
+    """Average the symptoms that were actually measured.
+
+    Missing symptoms are excluded rather than treated as zero.  When none of
+    the three symptoms were measured, ``S`` is ``None`` so callers can skip
+    symptom-based overrides and tell the respondent that the status is
+    unknown.
+    """
+    scales = scales or scoring_config.SYMPTOM_SCALES
+    provided = {
+        "anxiety_score": anxiety_score,
+        "burnout_score": burnout_score,
+        "stress_level": stress_level,
+    }
+
+    raw = {}
+    symptom_scores = {}
+    measured = {}
+    for key, value in provided.items():
+        if value is None:
+            measured[key] = False
+            continue
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            measured[key] = False
+            continue
+
+        scale = scales.get(key, scoring_config.SYMPTOM_SCALES[key])
+        span = float(scale["max"]) - float(scale["min"])
+        normalized = (value - float(scale["min"])) / span if span > 0 else 0.0
+        normalized = max(0.0, min(1.0, normalized))
+
+        raw[key] = value
+        measured[key] = True
+        # ``symptom_scores`` uses short display keys consumed by result.js.
+        display_key = key.removesuffix("_score").removesuffix("_level")
+        symptom_scores[display_key] = normalized
+
+    if not symptom_scores:
+        return {
+            "S": None,
+            "symptom_scores": {},
+            "raw": {},
+            "measured": measured,
         }
-    
-    # Normalize each symptom
-    a_scale = scales.get("anxiety_score", {"min": 0, "max": 21})
-    b_scale = scales.get("burnout_score", {"min": 0, "max": 10})
-    s_scale = scales.get("stress_level", {"min": 1, "max": 10})
-    
-    a_norm = (float(anxiety_score) - a_scale["min"]) / (a_scale["max"] - a_scale["min"]) if (a_scale["max"] - a_scale["min"]) > 0 else 0.0
-    b_norm = (float(burnout_score) - b_scale["min"]) / (b_scale["max"] - b_scale["min"]) if (b_scale["max"] - b_scale["min"]) > 0 else 0.0
-    s_norm = (float(stress_level) - s_scale["min"]) / (s_scale["max"] - s_scale["min"]) if (s_scale["max"] - s_scale["min"]) > 0 else 0.0
-    
-    # Clip
-    a_norm = max(0.0, min(1.0, a_norm))
-    b_norm = max(0.0, min(1.0, b_norm))
-    s_norm = max(0.0, min(1.0, s_norm))
-    
-    S = (a_norm + b_norm + s_norm) / 3.0
-    S = max(0.0, min(1.0, S))
-    
+
+    S = sum(symptom_scores.values()) / len(symptom_scores)
     return {
-        "S": S,
-        "symptom_scores": {
-            "anxiety": a_norm,
-            "burnout": b_norm,
-            "stress": s_norm,
-        },
-        "raw": {
-            "anxiety_score": anxiety_score,
-            "burnout_score": burnout_score,
-            "stress_level": stress_level,
-        }
+        "S": max(0.0, min(1.0, S)),
+        "symptom_scores": symptom_scores,
+        "raw": raw,
+        "measured": measured,
     }
 
 
 def check_overrides(
     self_harm_flag: bool = False,
-    anxiety_score: float = 0,
-    S: float = 0,
+    anxiety_score: Optional[float] = None,
+    S: Optional[float] = None,
     thresholds: Dict[str, float] = None,
 ) -> Dict[str, Any]:
-    if thresholds is None:
-        thresholds = {"s_critical": 0.80}
-    
-    # Check overrides in order
+    thresholds = thresholds or scoring_config.DEFAULT_THRESHOLDS
+
+    # Check overrides in order.  O2 and O3 are skipped when their input was
+    # not measured; absence of data must not be treated as a zero score.
     if self_harm_flag:
         return {
             "override": True,
@@ -113,14 +131,20 @@ def check_overrides(
             "category": "TINDAK_LANJUT_SEGERA",
             "message": "Tindak lanjut segera - indikasi risiko diri"
         }
-    if float(anxiety_score) >= 15:
+    anxiety_critical = thresholds.get(
+        "anxiety_critical", scoring_config.DEFAULT_THRESHOLDS["anxiety_critical"]
+    )
+    if anxiety_score is not None and float(anxiety_score) >= float(anxiety_critical):
         return {
             "override": True,
             "reason": "O2",
             "category": "TINDAK_LANJUT_SEGERA",
             "message": "Tindak lanjut segera - skor kecemasan tinggi"
         }
-    if S >= thresholds.get("s_critical", 0.80):
+    s_critical = thresholds.get(
+        "s_critical", scoring_config.DEFAULT_THRESHOLDS["s_critical"]
+    )
+    if S is not None and S >= float(s_critical):
         return {
             "override": True,
             "reason": "O3",
@@ -154,14 +178,13 @@ def get_dominant_factors(
 
 def decide_category(
     V: float,
-    S: float,
+    S: Optional[float],
     self_harm_flag: bool = False,
-    anxiety_score: float = 0,
+    anxiety_score: Optional[float] = None,
     thresholds: Dict[str, float] = None,
 ) -> Dict[str, Any]:
-    if thresholds is None:
-        thresholds = {"v_low": 0.35, "v_high": 0.60, "s_high": 0.50, "s_critical": 0.80}
-    
+    thresholds = thresholds or scoring_config.DEFAULT_THRESHOLDS
+
     # Check overrides first
     override_result = check_overrides(self_harm_flag, anxiety_score, S, thresholds)
     if override_result["override"]:
@@ -171,16 +194,24 @@ def decide_category(
             "override_reason": override_result["reason"],
             "v_level": classify_v(V, thresholds),
             "s_level": classify_s(S, thresholds),
+            "s_measured": S is not None,
         }
-    
+
     v_level = classify_v(V, thresholds)
     s_level = classify_s(S, thresholds)
-    category = DECISION_MATRIX.get((v_level, s_level), "ASESMEN_LANJUTAN")
-    
+
+    if S is None:
+        # No symptom data: use the low-symptom branch so a high V can still
+        # trigger active prevention, but never a symptom-based escalation.
+        category = DECISION_MATRIX.get((v_level, "low"), "ASESMEN_LANJUTAN")
+    else:
+        category = DECISION_MATRIX.get((v_level, s_level), "ASESMEN_LANJUTAN")
+
     return {
         "category": category,
         "override": False,
         "override_reason": None,
         "v_level": v_level,
         "s_level": s_level,
+        "s_measured": S is not None,
     }

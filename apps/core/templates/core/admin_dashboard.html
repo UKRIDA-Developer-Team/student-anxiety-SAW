@@ -128,7 +128,9 @@
                         <p class="text-xs text-brand-900/60">{{ r.relatif }}</p>
                     </td>
                     <td class="px-4 py-4 text-center">
-                        <span class="inline-flex rounded-full px-4 py-2 text-sm font-bold {{ r.style.skor }}">Skor: {{ r.skor }} / {{ max_skor }}</span>
+                        <span class="inline-flex rounded-full px-4 py-2 text-sm font-bold {{ r.style.skor }}">
+                            {% if r.skor == "-" %}Belum terukur{% else %}Skor: {{ r.skor }} / {{ max_skor }}{% endif %}
+                        </span>
                     </td>
                     <td class="px-4 py-4 text-center">
                         <span class="inline-flex rounded-full px-3 py-1 text-xs font-semibold {{ r.style.badge }}">{{ r.style.label }}</span>

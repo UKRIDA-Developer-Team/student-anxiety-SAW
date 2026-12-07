@@ -12,10 +12,12 @@ from django.db.models import Count
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
+from apps.analysis.services.scoring_config import SYMPTOM_SCALES
+
 RANGE_OPTIONS = (7, 30, 90)
 RECENT_LIMIT = 200
 PAGE_SIZE = 5
-MAX_SKOR = 21
+MAX_SKOR = int(SYMPTOM_SCALES["anxiety_score"]["max"])
 
 BULAN_ID = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
             "Agustus", "September", "Oktober", "November", "Desember"]
@@ -181,7 +183,12 @@ def format_relatif_id(dt, now=None):
 
 
 def _skor_anxiety(response):
-    """Skor kecemasan mentah (0-21) dari hasil asesmen; None bila tidak tersedia."""
+    """Skor kecemasan mentah (0-21) dari hasil asesmen; None bila tidak diukur.
+
+    A missing anxiety answer must not be reported as ``0 / 21``.  Only use the
+    normalized fallback when the stored result actually contains an anxiety
+    component.
+    """
     symptoms = response.symptoms if isinstance(response.symptoms, dict) else {}
     raw = symptoms.get("anxiety_score")
     if raw is not None:
@@ -192,6 +199,8 @@ def _skor_anxiety(response):
         return int(value) if value == int(value) else round(value, 1)
 
     normalized = (response.symptom_scores or {}).get("anxiety")
+    if normalized is None:
+        return None
     try:
         return round(float(normalized) * MAX_SKOR)
     except (TypeError, ValueError):

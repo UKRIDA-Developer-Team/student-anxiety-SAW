@@ -16,7 +16,7 @@ from .serializers import (
     AnalysisRunResultsSerializer,
     AnalysisRunSerializer,
 )
-from .services import scoring
+from .services import saw, scoring, scoring_config
 from .services.recommendations import CATEGORY_LABELS
 from .services.runner import execute_run
 
@@ -154,15 +154,74 @@ def _store_assessment_in_session(request, session_key, payload):
     request.session.modified = True
 
 
+def _canonical_factor_key(raw_key):
+    """Canonicalise a question's factor key (legacy aliases included)."""
+    key = str(raw_key or "").strip().lower()
+    if key == "study_hours_per_day":
+        return "study_hours"
+    return key
+
+
+def _normalized_question_score(number, options, code, warnings):
+    """Turn one option value into a 0..1 risk score for its question.
+
+    Questionnaire options are risk points: higher means worse.  Normalising
+    within the question's own scale keeps a 0..3 questionnaire usable without
+    pretending the value is a real-world unit such as hours.
+    """
+    values = []
+    for option in options:
+        try:
+            values.append(float(option.value))
+        except (TypeError, ValueError):
+            continue
+
+    if not values:
+        warnings.append(f"QUESTION_WITHOUT_OPTIONS:{code}")
+        return None
+
+    minimum, maximum = min(values), max(values)
+    if maximum == minimum:
+        # A question with no discriminating options cannot be scored; use the
+        # neutral midpoint and surface the configuration problem.
+        warnings.append(f"DEGENERATE_QUESTION:{code}")
+        return 0.5
+
+    score = (float(number) - minimum) / (maximum - minimum)
+    return max(0.0, min(1.0, score))
+
+
+def _dedupe_warnings(items):
+    seen = set()
+    out = []
+    for item in items:
+        if item in seen:
+            continue
+        seen.add(item)
+        out.append(item)
+    return out
+
+
 def map_answers(answers):
-    """Petakan jawaban kuesioner (kode pertanyaan -> nilai) ke factors/symptoms."""
-    from apps.core.models import Question
+    """Petakan jawaban kuesioner (kode pertanyaan -> nilai) ke factors/symptoms.
+
+    Questionnaire answers are converted to 0..1 risk scores (higher = worse)
+    before they reach the SAW layer.  Multiple questions for the same factor
+    are averaged instead of overwriting each other.  Symptoms are mapped to
+    their clinical scales after the same per-question normalization.
+    """
+    from django.db.models import Prefetch
+
+    from apps.core.models import Question, QuestionOption
 
     try:
-        questions = {
-            question.code: question
-            for question in Question.objects.filter(is_active=True)
-        }
+        questions_qs = Question.objects.filter(is_active=True).prefetch_related(
+            Prefetch(
+                "options",
+                queryset=QuestionOption.objects.filter(is_active=True),
+            )
+        )
+        questions = {question.code: question for question in questions_qs}
     except DatabaseError as exc:
         logger.exception("Bank pertanyaan asesmen tidak dapat dibaca")
         raise AssessmentInputError(
@@ -176,11 +235,60 @@ def map_answers(answers):
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
-    factors = {}
-    symptoms = {}
+    warnings = []
+    options_by_code = {
+        code: list(question.options.all())
+        for code, question in questions.items()
+    }
+
+    # Coverage check: tell the caller which dimensions the question bank
+    # cannot measure yet, so the result never looks complete when it is not.
+    factor_questions = {key: [] for key in saw.RISK_FACTORS}
+    symptom_questions = {key: [] for key in scoring_config.SYMPTOM_KEYS}
+    for code, question in questions.items():
+        raw_key = _canonical_factor_key(question.factor_key)
+        options = options_by_code.get(code) or []
+        if not options:
+            warnings.append(f"QUESTION_WITHOUT_OPTIONS:{code}")
+
+        if question.question_type == question.QuestionType.SYMPTOM:
+            canonical = scoring_config.SYMPTOM_KEY_ALIASES.get(raw_key)
+            if canonical:
+                symptom_questions[canonical].append(code)
+            elif raw_key:
+                warnings.append(f"UNKNOWN_SYMPTOM_KEY:{code}:{raw_key}")
+            else:
+                warnings.append(f"UNMAPPED_QUESTION:{code}")
+        else:
+            if raw_key in saw.RISK_FACTORS:
+                factor_questions[raw_key].append(code)
+            elif raw_key:
+                warnings.append(f"UNKNOWN_FACTOR:{code}:{raw_key}")
+            else:
+                warnings.append(f"UNMAPPED_QUESTION:{code}")
+
+    for key, codes in factor_questions.items():
+        if not codes:
+            # burnout_score is shared; a symptom question covers both roles.
+            if key == "burnout_score" and symptom_questions.get("burnout_score"):
+                continue
+            warnings.append(f"NO_QUESTIONS_FOR_FACTOR:{key}")
+    for key, codes in symptom_questions.items():
+        if not codes:
+            # A factor question for burnout also feeds the symptom side.
+            if key == "burnout_score" and factor_questions.get("burnout_score"):
+                continue
+            warnings.append(f"NO_QUESTIONS_FOR_SYMPTOM:{key}")
+
+    factor_values = {key: [] for key in saw.RISK_FACTORS}
+    symptom_values = {key: [] for key in scoring_config.SYMPTOM_KEYS}
+    factor_sources = {}
+    symptom_sources = {}
+
     for code, value in answers.items():
         question = questions.get(str(code))
         if question is None:
+            warnings.append(f"UNKNOWN_QUESTION:{code}")
             continue
         try:
             number = float(value)
@@ -189,25 +297,82 @@ def map_answers(answers):
                 f"Nilai jawaban tidak valid untuk pertanyaan {code}."
             ) from exc
 
-        key = (question.factor_key or question.code).lower()
+        normalized = _normalized_question_score(
+            number,
+            options_by_code.get(question.code) or [],
+            question.code,
+            warnings,
+        )
+        if normalized is None:
+            continue
+
+        raw_key = _canonical_factor_key(question.factor_key)
         if question.question_type == question.QuestionType.SYMPTOM:
-            if "anxiety" in key:
-                symptoms["anxiety_score"] = number
-            elif "burnout" in key:
-                symptoms["burnout_score"] = number
-            elif "stress" in key:
-                symptoms["stress_level"] = number
-            else:
-                symptoms[key] = number
+            canonical = scoring_config.SYMPTOM_KEY_ALIASES.get(raw_key)
+            if canonical is None:
+                if raw_key:
+                    warnings.append(f"UNKNOWN_SYMPTOM_KEY:{question.code}:{raw_key}")
+                else:
+                    warnings.append(f"UNMAPPED_QUESTION:{question.code}")
+                continue
+            symptom_values[canonical].append(normalized)
+            symptom_sources[canonical] = "answered"
         else:
-            factors[key] = number
+            if raw_key in saw.RISK_FACTORS:
+                factor_values[raw_key].append(normalized)
+                factor_sources[raw_key] = "answered"
+            elif raw_key:
+                warnings.append(f"UNKNOWN_FACTOR:{question.code}:{raw_key}")
+            else:
+                warnings.append(f"UNMAPPED_QUESTION:{question.code}")
+
+    # Average multiple questions per factor.
+    factors = {
+        key: sum(values) / len(values)
+        for key, values in factor_values.items()
+        if values
+    }
+    symptom_norms = {
+        key: sum(values) / len(values)
+        for key, values in symptom_values.items()
+        if values
+    }
+
+    # Symptoms are stored on their clinical scales so O2 and the dashboard
+    # keep working; the normalized value is reconstructed later for S.
+    symptoms = {}
+    for key, normalized in symptom_norms.items():
+        scale = scoring_config.SYMPTOM_SCALES[key]
+        symptoms[key] = float(scale["min"]) + normalized * (
+            float(scale["max"]) - float(scale["min"])
+        )
+        symptom_sources[key] = "answered"
+
+    # burnout_score is both a SAW factor and a symptom.  If only one side was
+    # answered, feed the other side from the same normalized risk score.
+    if "burnout_score" in symptom_norms and "burnout_score" not in factors:
+        factors["burnout_score"] = symptom_norms["burnout_score"]
+        factor_sources["burnout_score"] = "symptom_question"
+    if "burnout_score" in factors and "burnout_score" not in symptoms:
+        scale = scoring_config.SYMPTOM_SCALES["burnout_score"]
+        symptoms["burnout_score"] = float(scale["min"]) + factors[
+            "burnout_score"
+        ] * (float(scale["max"]) - float(scale["min"]))
+        symptom_sources["burnout_score"] = "factor_question"
 
     if not factors:
         raise AssessmentInputError(
             "Tidak ada jawaban faktor yang dikenali. Muat ulang halaman asesmen."
         )
 
-    return {"factors": factors, "symptoms": symptoms}
+    return {
+        "factors": factors,
+        "symptoms": symptoms,
+        "factor_sources": factor_sources,
+        "symptom_sources": symptom_sources,
+        "warnings": _dedupe_warnings(warnings),
+        "questionnaire": True,
+    }
 
 
 class AssessmentResultView(APIView):

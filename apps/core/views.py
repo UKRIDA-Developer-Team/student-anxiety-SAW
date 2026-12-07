@@ -390,6 +390,11 @@ def _detail_peringkat(response):
     kontribusi = response.factor_contributions if isinstance(response.factor_contributions, dict) else {}
     skor_r = response.factor_scores if isinstance(response.factor_scores, dict) else {}
 
+    fallback_factors = set()
+    for warning in response.warnings or []:
+        if isinstance(warning, str) and warning.startswith("FACTOR_FALLBACK:"):
+            fallback_factors.add(warning.split(":", 2)[1])
+
     def _num(value):
         return value if isinstance(value, (int, float)) else 0
 
@@ -405,6 +410,7 @@ def _detail_peringkat(response):
                 "skor": skor_r.get(key),
                 "kontribusi": contribution,
                 "dominan": any(f.get("factor") == key for f in (response.dominant_factors or [])),
+                "fallback": key in fallback_factors,
             }
         )
     return items
