@@ -232,6 +232,27 @@ class AdminDashboardTests(TestCase):
 
         self.assertEqual(data["rekomendasi"][0]["teks"], "Isi ulang skrining")
 
+    def test_popup_detail_only_exposes_override_reason_for_legacy_rows(self):
+        legacy = self._buat_respons(
+            S=0.4, override=True, override_reason="O1"
+        )
+        self.client.force_login(self.admin)
+
+        data = self.client.get(
+            reverse("core:admin_response_detail", args=[legacy.pk])
+        ).json()
+
+        self.assertEqual(data["override_reason"], "O1")
+        self.assertNotIn("S", data)
+        self.assertNotIn("override", data)
+
+        current = self._buat_respons(override=None, override_reason=None)
+        data = self.client.get(
+            reverse("core:admin_response_detail", args=[current.pk])
+        ).json()
+
+        self.assertEqual(data["override_reason"], "")
+
     def test_popup_detail_endpoint_butuh_admin(self):
         ar = self._buat_respons()
         res = self.client.get(reverse("core:admin_response_detail", args=[ar.pk]))

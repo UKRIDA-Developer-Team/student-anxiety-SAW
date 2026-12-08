@@ -1,9 +1,13 @@
 """
-Complete scoring pipeline for Opsi B: SAW + symptoms + decision + recommendations.
+Complete scoring pipeline for Opsi B: SAW risk index V, category and
+recommendations.
+
+V is the only risk index. There is no symptom score S, no override and no
+V x S decision matrix.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from . import decision, parameters, recommendations, saw, scoring_config
 
@@ -49,7 +53,7 @@ def compute_saw_score(
     directions: Dict[str, str] = None,
 ) -> Dict[str, Any]:
     """
-    Compute V from the configured risk factors (7 by default).
+    Compute V from the configured risk factors (8 by default).
     """
     if weights is None or thresholds is None:
         # Satu kali ambil parameter aktif untuk kedua kebutuhan.
@@ -61,7 +65,7 @@ def compute_saw_score(
     if directions is None:
         directions = get_factor_directions()
 
-    # Build criteria specs for the seven factors.
+    # Build criteria specs for the configured risk factors.
     criteria = []
     for fname in saw.RISK_FACTORS:
         w = float(weights.get(fname, 0.0))
@@ -105,10 +109,8 @@ def compute_saw_score(
 def assess_student(
     factors: Dict[str, float],
     symptoms: Dict[str, float] = None,
-    self_harm_flag: bool = False,
     weights: Dict[str, float] = None,
     thresholds: Dict[str, float] = None,
-    scales: Dict[str, Dict[str, float]] = None,
     use_fixed_ranges: bool = True,
     criterion_ranges: Dict[str, tuple] = None,
     directions: Dict[str, str] = None,
@@ -121,12 +123,12 @@ def assess_student(
     Complete assessment for a student.
 
     Questionnaire submissions arrive through ``views.map_answers``: factors
-    are already 0..1 risk scores and symptoms are on their clinical scales.
-    Direct API submissions keep the legacy real-unit interpretation.
+    are already 0..1 risk scores and anxiety keeps its clinical scale. Direct
+    API submissions keep the legacy real-unit interpretation.
 
-    Missing factors are scored as the neutral midpoint of their range instead
-    of 0.0 (which used to look like the best score for cost criteria).  Missing
-    symptoms are excluded from S; if none were measured, S is None.
+    Missing factors are scored as the neutral midpoint of their range so V
+    stays defined, but they are excluded from the recommendation map: the map
+    must never recommend from a criterion the student did not answer.
     """
     extra_warnings = list(warnings or [])
 
@@ -137,11 +139,6 @@ def assess_student(
         factors = payload.get("factors") or {}
         if symptoms is None:
             symptoms = payload.get("symptoms") or {}
-        self_harm_flag = bool(
-            payload.get("self_harm_flag")
-            or payload.get("selfharm")
-            or self_harm_flag
-        )
         questionnaire = bool(payload.get("questionnaire", questionnaire))
         factor_sources = payload.get("factor_sources", factor_sources)
         symptom_sources = payload.get("symptom_sources", symptom_sources)
@@ -152,15 +149,10 @@ def assess_student(
     factor_sources = dict(factor_sources or {})
     symptom_sources = dict(symptom_sources or {})
 
-    merged = {}
-    merged.update(factors)
-    merged.update(symptoms)
-    self_harm_flag = bool(
-        merged.get("self_harm_flag") or merged.get("selfharm") or self_harm_flag
-    )
-
     # Factors: prefer the dedicated factor key, falling back to a symptom key
-    # only when the same dimension is not supplied as a factor.
+    # only when the same dimension is not supplied as a factor. Burnout and
+    # stress are normal risk factors now, so legacy symptom payloads still
+    # contribute to V.
     factors_clean = {}
     for key in saw.RISK_FACTORS:
         raw = factors.get(key, symptoms.get(key))
@@ -168,8 +160,8 @@ def assess_student(
         if value is not None:
             factors_clean[key] = value
 
-    # Symptoms: prefer the symptom answer for S, falling back to a factor
-    # answer for the dimensions that are shared (currently burnout_score).
+    # Anxiety is the only remaining symptom input. It is not part of V; it is
+    # a map criterion for Konseling.
     symptoms_clean = {}
     for key in scoring_config.SYMPTOM_KEYS:
         raw = symptoms.get(key, factors.get(key))
@@ -182,8 +174,6 @@ def assess_student(
         weights = params["weights_final"]
     if thresholds is None:
         thresholds = params["thresholds"]
-    if scales is None:
-        scales = scoring_config.SYMPTOM_SCALES
 
     all_warnings = list(params.get("warnings", [])) + extra_warnings
 
@@ -223,7 +213,7 @@ def assess_student(
     )
 
     # Fallback factors still contribute to V, but they must never appear as
-    # measured dominant factors or generate factor recommendations.
+    # measured dominant factors or generate recommendations.
     measured_scores = {
         key: value
         for key, value in saw_result["factor_scores"].items()
@@ -248,68 +238,64 @@ def assess_student(
         for key in saw.RISK_FACTORS
     }
 
-    # Compute symptom status over the measured symptoms only.
+    # Keep normalized symptom values for display and for the map. Missing
+    # values are excluded, never treated as zero.
+    symptom_scores = {}
+    symptom_raw = {}
+    symptom_status = {}
     for key in scoring_config.SYMPTOM_KEYS:
-        if key not in symptoms_clean:
+        value = symptoms_clean.get(key)
+        display_key = key.removesuffix("_score").removesuffix("_level")
+        if value is None:
             all_warnings.append(f"MISSING_SYMPTOM:{key}")
             symptom_sources.setdefault(key, "missing")
-    if not symptoms_clean:
+            symptom_status[display_key] = "missing"
+            continue
+
+        scale = scoring_config.SYMPTOM_SCALES[key]
+        span = float(scale["max"]) - float(scale["min"])
+        normalized = (value - float(scale["min"])) / span if span > 0 else 0.0
+        normalized = max(0.0, min(1.0, normalized))
+        symptom_scores[display_key] = normalized
+        symptom_raw[key] = value
+        symptom_status[display_key] = "measured"
+
+    if not symptom_scores:
         all_warnings.append("NO_SYMPTOM_DATA")
 
-    symptom_result = decision.compute_symptom_status(
-        anxiety_score=symptoms_clean.get("anxiety_score"),
-        burnout_score=symptoms_clean.get("burnout_score"),
-        stress_level=symptoms_clean.get("stress_level"),
-        scales=scales,
-    )
-    S = symptom_result["S"]
-    # Keep the status keys aligned with ``symptom_scores`` ("anxiety",
-    # "burnout", "stress") so the result page can look them up directly.
-    symptom_status = {
-        key.removesuffix("_score").removesuffix("_level"): (
-            "measured" if key in symptoms_clean else "missing"
-        )
-        for key in scoring_config.SYMPTOM_KEYS
-    }
+    # The map receives measured risk-factor r values plus anxiety. Fallback
+    # factors are deliberately absent.
+    recommendation_scores = dict(measured_scores)
+    if "anxiety" in symptom_scores:
+        recommendation_scores["anxiety_score"] = symptom_scores["anxiety"]
 
-    # Decide category with overrides.
-    decision_result = decision.decide_category(
-        V=saw_result["V"],
-        S=S,
-        self_harm_flag=self_harm_flag,
-        anxiety_score=symptoms_clean.get("anxiety_score"),
-        thresholds=thresholds,
-    )
+    level = decision.v_level(saw_result["V"], thresholds)
+    category = decision.CATEGORY_BY_V_LEVEL.get(level, "RISIKO_SEDANG")
 
-    # Build recommendations.
+    selection = recommendations.select_alternatives(
+        recommendation_scores, level
+    )
     recs = recommendations.build_recommendations(
-        category=decision_result["category"],
-        dominant_factors=dominant,
-        override_reason=decision_result["override_reason"],
+        category=category,
+        v_level=level,
+        selection=selection,
     )
-
-    category = decision_result["category"]
-    override = decision_result["override"]
-    override_reason = decision_result["override_reason"]
-    decision_label = category
-    if override and override_reason:
-        decision_label = "TINDAK_LANJUT_SEGERA"
 
     return {
         "V": saw_result["V"],
-        "S": S,
         "factor_scores": saw_result["factor_scores"],
         "factor_contributions": saw_result["factor_contributions"],
         "dominant_factors": dominant,
-        "symptom_scores": symptom_result["symptom_scores"],
-        "symptom_raw": symptom_result["raw"],
+        "symptom_scores": symptom_scores,
+        "symptom_raw": symptom_raw,
         "category": category,
-        "decision": decision_label,
-        "override": override,
-        "override_reason": override_reason,
-        "v_level": decision_result["v_level"],
-        "s_level": decision_result["s_level"],
-        "s_measured": S is not None,
+        "decision": category,
+        "v_level": level,
+        "recommendation_scores": recommendation_scores,
+        "selected_alternatives": selection["selected"],
+        "alternative_scores": selection["scores"],
+        "dominant_criterion": selection["dominant"],
+        "recommendation_fallback": selection["fallback"],
         "recommendations": recs,
         "warnings": _dedupe(all_warnings),
         "parameter_version": params.get("version"),

@@ -47,8 +47,12 @@ KATEGORI = {
 }
 KATEGORI_OPTIONS = [("", "Semua Klasifikasi")] + [(k, v["label"]) for k, v in KATEGORI.items()]
 
-# decision_category (lima kategori keputusan SPK) -> kelompok tampilan tabel.
+# decision_category -> kelompok tampilan tabel. Kategori baru diturunkan dari
+# V; kategori lama tetap dipetakan agar baris lama tidak berubah tampilan.
 KATEGORI_DARI_KEPUTUSAN = {
+    "RISIKO_TINGGI": "kurang_baik",
+    "RISIKO_SEDANG": "kualitas_cukup",
+    "RISIKO_RENDAH": "sangat_baik",
     "TINDAK_LANJUT_SEGERA": "kurang_baik",
     "ASESMEN_LANJUTAN": "kurang_baik",
     "PENCEGAHAN_AKTIF": "kualitas_cukup",
@@ -65,6 +69,7 @@ RISK_FACTOR_LABELS = {
     "burnout_score": "Kelelahan (Burnout)",
     "financial_stress": "Tekanan Finansial",
     "family_expectation": "Ekspektasi Keluarga",
+    "stress_level": "Tingkat Stres",
 }
 
 def format_tanggal_id(d):

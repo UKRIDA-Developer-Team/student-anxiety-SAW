@@ -29,6 +29,7 @@ FACTOR_DIRECTIONS_FALLBACK = {
     "burnout_score": "benefit",
     "financial_stress": "benefit",
     "family_expectation": "benefit",
+    "stress_level": "benefit",
 }
 
 
@@ -89,12 +90,22 @@ def train_weights(frame, expert_weights=None, alpha=None, n_estimators=DEFAULT_N
     df[MINING_TARGET] = pd.to_numeric(df[MINING_TARGET], errors="coerce")
     df = df.dropna(subset=[MINING_TARGET])
 
-    # Handle factors - median impute remaining gaps, drop if > 2 missing
-    for feat in FEATURES:
-        if feat not in df.columns:
-            warnings.append(f"MISSING_FEATURE:{feat}")
-            df[feat] = np.nan
+    # Every risk factor must exist as a column. Missing cells are
+    # median-imputed below, but a column that does not exist at all (or is
+    # entirely empty) cannot be imputed without inventing a signal. Fail
+    # clearly instead of silently filling it with zero.
+    missing_columns = [feat for feat in FEATURES if feat not in df.columns]
+    empty_columns = [
+        feat
+        for feat in FEATURES
+        if feat in df.columns and df[feat].notna().sum() == 0
+    ]
+    if missing_columns or empty_columns:
+        raise ValueError(
+            "MISSING_FEATURE:" + ",".join(missing_columns + empty_columns)
+        )
 
+    # Handle factors - median impute remaining gaps, drop if > 2 missing
     missing_count = df[FEATURES].isna().sum(axis=1)
     df = df[missing_count <= 2].copy()
 

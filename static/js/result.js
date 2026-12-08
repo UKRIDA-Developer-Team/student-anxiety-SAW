@@ -81,17 +81,19 @@
     return (xhr.responseJSON && xhr.responseJSON.detail) || "Gagal memuat hasil (kode " + xhr.status + ").";
   }
 
+  function vLevelLabel(level) {
+    var labels = { high: "Tinggi", medium: "Sedang", low: "Rendah" };
+    return labels[level] || "-";
+  }
+
   function renderSummary(res) {
     var $card = el("article", "rounded-2xl border border-brand-100 bg-surface p-6 shadow-soft");
     $card.append(el("h2", "text-lg font-bold text-brand-700", "Ringkasan Hasil"));
 
-    var sText = res.s_measured === false || res.S === null || res.S === undefined
-      ? "Tidak terukur"
-      : fmt(res.S);
     var $grid = el("div", "mt-4 grid gap-4 sm:grid-cols-3");
     [
       ["Skor Faktor (V)", fmt(res.V)],
-      ["Skor Gejala (S)", sText],
+      ["Tingkat Risiko", vLevelLabel(res.v_level)],
       ["Kategori", res.category_label || res.category || "-"],
     ].forEach(function (item) {
       var $cell = el("div", "rounded-xl border border-brand-100 bg-brand-50/60 p-4");
@@ -105,7 +107,8 @@
       $card.append(el(
         "p",
         "mt-4 rounded-lg bg-brand-100 px-4 py-3 text-sm font-semibold text-brand-900",
-        "Perhatian: hasil ini memakai aturan khusus (" + res.override_reason + ")."
+        "Hasil ini tersimpan dari versi sebelumnya dan memakai aturan khusus (" +
+          res.override_reason + ")."
       ));
     }
     $ranking.append($card);

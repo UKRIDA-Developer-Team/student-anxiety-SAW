@@ -15,7 +15,7 @@ side(s) before it is merged.
 
 | Role | Owns | Primary app(s) |
 |---|---|---|
-| DSS Engineer | SAW algorithm, scoring, decision matrix, ranking | `apps/analysis/services/saw.py`, `scoring.py`, `decision.py`, `recommendations.py`, `AnalysisRun`, `AssessmentResult` |
+| DSS Engineer | SAW algorithm, scoring, V-based category mapping, ranking | `apps/analysis/services/saw.py`, `scoring.py`, `decision.py`, `recommendations.py`, `AnalysisRun`, `AssessmentResult` |
 | Data Mining Engineer | Preprocessing, validation, weighting pipeline | `apps/analysis/services/preprocessing.py`, `mining.py`, `parameters.py`, `MiningDataset`, `ParameterSPK` |
 | Frontend Dev A — Inputs & Data/Form Management | Project setup, criteria/alternative entry, data upload forms | Templates + views under `apps/projects/`, `apps/core/` |
 | Frontend Dev B — Analysis Outputs | Rankings, charts, result presentation | Templates + views consuming `apps/analysis/` API/results endpoints |
@@ -234,9 +234,11 @@ These were added after the original contract and are part of the current API.
 | POST | `/api/v1/analysis/assess/` (alias `/assessment/`) | Score one student assessment from question answers |
 | GET | `/api/v1/analysis/results/public/{run_id}/` | Public result payload for a stored assessment |
 
-Assessment response includes `run_id`, `V`, `S`, factor scores/contributions,
-dominant factors, `category`/`category_label`, override information, and
-recommendations. It is a screening aid, not a diagnosis.
+Assessment response includes `run_id`, `V`, `v_level`, factor
+scores/contributions, dominant factors, `category`/`category_label`, selected
+alternatives, alternative scores, and recommendations. `S`, the override
+fields, and the V×S matrix are no longer part of new results; legacy stored
+rows keep their old values. It is a screening aid, not a diagnosis.
 
 **Core configuration**
 

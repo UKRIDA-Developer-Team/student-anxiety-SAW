@@ -323,8 +323,8 @@ def admin_response_detail(request, response_id):
                 "label": CATEGORY_LABELS.get(keputusan, keputusan or "-"),
             },
             "V": response.V,
-            "S": response.S,
-            "override": response.override,
+            # Legacy-only: new rows leave this blank, old rows keep the
+            # banner that explains the stored override.
             "override_reason": response.override_reason or "",
             "jawaban": _detail_jawaban(response),
             "peringkat": _detail_peringkat(response),
@@ -497,7 +497,7 @@ def admin_questions(request):
             factor_options.append({"value": fk, "label": label, "group": "factor"})
     except Exception:
         pass
-    for sk in ["anxiety", "burnout", "stress"]:
+    for sk in ["anxiety"]:
         factor_options.append({"value": sk, "label": sk.replace("_", " ").title(), "group": "symptom"})
 
     page_obj = Paginator(questions, qd.PAGE_SIZE).get_page(request.GET.get("page"))

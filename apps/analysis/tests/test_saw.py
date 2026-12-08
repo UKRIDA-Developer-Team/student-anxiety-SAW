@@ -2,7 +2,47 @@
 Pure-Python tests (no Django app registry needed) for apps.analysis.services.saw,
 checking parity with the notebook's normalize_saw()/weighted-sum cells.
 """
-from apps.analysis.services import saw
+import pytest
+
+from apps.analysis.services import parameters, saw, scoring_config
+
+
+def test_expert_weights_cover_eight_factors_and_sum_to_one():
+    assert set(parameters.EXPERT_WEIGHTS) == set(saw.RISK_FACTORS)
+    assert len(saw.RISK_FACTORS) == 8
+    assert sum(parameters.EXPERT_WEIGHTS.values()) == pytest.approx(1.0)
+    assert saw.DEFAULT_CRITERION_RANGES["stress_level"] == (1, 10)
+    assert scoring_config.FACTOR_DIRECTIONS["stress_level"] == "benefit"
+
+
+def test_known_eight_factor_input_gives_expected_v():
+    # Every raw value below normalizes to 0.75 on its fixed range, so V is
+    # simply 0.75 * sum(weights) = 0.75.
+    factors = {
+        "study_hours": 9.0,
+        "academic_performance": 25.0,
+        "sleep_hours": 3.0,
+        "physical_activity": 1.75,
+        "burnout_score": 7.5,
+        "financial_stress": 4.0,
+        "family_expectation": 4.0,
+        "stress_level": 7.75,
+    }
+    criteria = [
+        {
+            "name": name,
+            "type": scoring_config.FACTOR_DIRECTIONS[name],
+            "weight": parameters.EXPERT_WEIGHTS[name],
+        }
+        for name in saw.RISK_FACTORS
+    ]
+    result = saw.run_saw(
+        [{"id": "student", "values": factors}],
+        criteria,
+        use_fixed_ranges=True,
+        criterion_ranges=saw.DEFAULT_CRITERION_RANGES,
+    )
+    assert result["ranking"][0]["final_score"] == pytest.approx(0.75)
 
 
 def test_normalize_benefit_matches_notebook_formula():

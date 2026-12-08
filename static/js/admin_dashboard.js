@@ -194,7 +194,8 @@
             if (detail.override_reason) {
               detailBody.append(el("p",
                 "mt-6 rounded-lg bg-brand-100 px-4 py-3 text-xs font-semibold text-brand-900",
-                "Perhatian: hasil ini memakai aturan khusus (" + detail.override_reason + ")."));
+                "Hasil ini tersimpan dari versi sebelumnya dan memakai aturan khusus (" +
+                  detail.override_reason + ")."));
             }
           } catch (err) {
             // Data berhasil diambil; jangan tampilkan pesan "gagal memuat".

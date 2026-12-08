@@ -126,11 +126,8 @@ def _persist_assessment_result(request, result, mapped, answers):
         factor_scores=result.get("factor_scores") or {},
         factor_contributions=result.get("factor_contributions") or {},
         dominant_factors=result.get("dominant_factors") or [],
-        S=result.get("S"),
-        symptom_scores=result.get("symptom_scores") or {},
-        decision_category=result.get("decision") or result.get("category") or "",
-        override=bool(result.get("override")),
-        override_reason=result.get("override_reason") or "",
+        decision_category=result.get("category") or "",
+        alternative_scores=result.get("alternative_scores") or {},
         recommendations=result.get("recommendations") or [],
         warnings=result.get("warnings") or [],
     )
@@ -243,6 +240,8 @@ def map_answers(answers):
 
     # Coverage check: tell the caller which dimensions the question bank
     # cannot measure yet, so the result never looks complete when it is not.
+    # Burnout and stress are risk factors now; a legacy symptom question for
+    # either one is routed to its factor instead of a separate symptom score.
     factor_questions = {key: [] for key in saw.RISK_FACTORS}
     symptom_questions = {key: [] for key in scoring_config.SYMPTOM_KEYS}
     for code, question in questions.items():
@@ -251,33 +250,24 @@ def map_answers(answers):
         if not options:
             warnings.append(f"QUESTION_WITHOUT_OPTIONS:{code}")
 
-        if question.question_type == question.QuestionType.SYMPTOM:
-            canonical = scoring_config.SYMPTOM_KEY_ALIASES.get(raw_key)
-            if canonical:
-                symptom_questions[canonical].append(code)
-            elif raw_key:
+        canonical = scoring_config.SYMPTOM_KEY_ALIASES.get(raw_key, raw_key)
+        if canonical in factor_questions:
+            factor_questions[canonical].append(code)
+        elif canonical in symptom_questions:
+            symptom_questions[canonical].append(code)
+        elif canonical:
+            if question.question_type == question.QuestionType.SYMPTOM:
                 warnings.append(f"UNKNOWN_SYMPTOM_KEY:{code}:{raw_key}")
             else:
-                warnings.append(f"UNMAPPED_QUESTION:{code}")
-        else:
-            if raw_key in saw.RISK_FACTORS:
-                factor_questions[raw_key].append(code)
-            elif raw_key:
                 warnings.append(f"UNKNOWN_FACTOR:{code}:{raw_key}")
-            else:
-                warnings.append(f"UNMAPPED_QUESTION:{code}")
+        else:
+            warnings.append(f"UNMAPPED_QUESTION:{code}")
 
     for key, codes in factor_questions.items():
         if not codes:
-            # burnout_score is shared; a symptom question covers both roles.
-            if key == "burnout_score" and symptom_questions.get("burnout_score"):
-                continue
             warnings.append(f"NO_QUESTIONS_FOR_FACTOR:{key}")
     for key, codes in symptom_questions.items():
         if not codes:
-            # A factor question for burnout also feeds the symptom side.
-            if key == "burnout_score" and factor_questions.get("burnout_score"):
-                continue
             warnings.append(f"NO_QUESTIONS_FOR_SYMPTOM:{key}")
 
     factor_values = {key: [] for key in saw.RISK_FACTORS}
@@ -307,24 +297,20 @@ def map_answers(answers):
             continue
 
         raw_key = _canonical_factor_key(question.factor_key)
-        if question.question_type == question.QuestionType.SYMPTOM:
-            canonical = scoring_config.SYMPTOM_KEY_ALIASES.get(raw_key)
-            if canonical is None:
-                if raw_key:
-                    warnings.append(f"UNKNOWN_SYMPTOM_KEY:{question.code}:{raw_key}")
-                else:
-                    warnings.append(f"UNMAPPED_QUESTION:{question.code}")
-                continue
+        canonical = scoring_config.SYMPTOM_KEY_ALIASES.get(raw_key, raw_key)
+        if canonical in factor_values:
+            factor_values[canonical].append(normalized)
+            factor_sources[canonical] = "answered"
+        elif canonical in symptom_values:
             symptom_values[canonical].append(normalized)
             symptom_sources[canonical] = "answered"
-        else:
-            if raw_key in saw.RISK_FACTORS:
-                factor_values[raw_key].append(normalized)
-                factor_sources[raw_key] = "answered"
-            elif raw_key:
-                warnings.append(f"UNKNOWN_FACTOR:{question.code}:{raw_key}")
+        elif canonical:
+            if question.question_type == question.QuestionType.SYMPTOM:
+                warnings.append(f"UNKNOWN_SYMPTOM_KEY:{question.code}:{raw_key}")
             else:
-                warnings.append(f"UNMAPPED_QUESTION:{question.code}")
+                warnings.append(f"UNKNOWN_FACTOR:{question.code}:{raw_key}")
+        else:
+            warnings.append(f"UNMAPPED_QUESTION:{question.code}")
 
     # Average multiple questions per factor.
     factors = {
@@ -338,8 +324,8 @@ def map_answers(answers):
         if values
     }
 
-    # Symptoms are stored on their clinical scales so O2 and the dashboard
-    # keep working; the normalized value is reconstructed later for S.
+    # Symptoms are stored on their clinical scales so the result page and
+    # dashboard keep working; the normalized value is reconstructed later.
     symptoms = {}
     for key, normalized in symptom_norms.items():
         scale = scoring_config.SYMPTOM_SCALES[key]
@@ -347,18 +333,6 @@ def map_answers(answers):
             float(scale["max"]) - float(scale["min"])
         )
         symptom_sources[key] = "answered"
-
-    # burnout_score is both a SAW factor and a symptom.  If only one side was
-    # answered, feed the other side from the same normalized risk score.
-    if "burnout_score" in symptom_norms and "burnout_score" not in factors:
-        factors["burnout_score"] = symptom_norms["burnout_score"]
-        factor_sources["burnout_score"] = "symptom_question"
-    if "burnout_score" in factors and "burnout_score" not in symptoms:
-        scale = scoring_config.SYMPTOM_SCALES["burnout_score"]
-        symptoms["burnout_score"] = float(scale["min"]) + factors[
-            "burnout_score"
-        ] * (float(scale["max"]) - float(scale["min"]))
-        symptom_sources["burnout_score"] = "factor_question"
 
     if not factors:
         raise AssessmentInputError(
@@ -406,6 +380,9 @@ class AssessmentResultView(APIView):
 
         payload = dict(result)
         payload["generated_at"] = timezone.now().isoformat()
+        payload["category_label"] = CATEGORY_LABELS.get(
+            payload.get("category"), payload.get("category") or "-"
+        )
 
         # Persist ke database untuk tabel "Aktivitas Responden Terbaru" dashboard
         # admin. Gagal penyimpanan tidak memengaruhi respons asesmen.

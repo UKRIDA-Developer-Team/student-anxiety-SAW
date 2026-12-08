@@ -13,7 +13,7 @@ import pandas as pd
 from apps.analysis.services import saw
 
 
-# Columns the mining pipeline needs (7 risk factors + regression target).
+# Columns the mining pipeline needs (8 risk factors + regression target).
 REQUIRED_COLUMNS = [*saw.RISK_FACTORS, "anxiety_score"]
 
 # Old datasets may still use the previous column name.
@@ -87,11 +87,10 @@ def profile_frame(df: pd.DataFrame) -> dict:
     out_of_range = {}
     # Check against known ranges
     ranges = dict(saw.DEFAULT_CRITERION_RANGES)
-    # Also add symptom scales
+    # Anxiety is the only symptom scale not already covered by criterion
+    # ranges (burnout and stress are normal risk factors now).
     symptom_scales = {
         "anxiety_score": (0, 21),
-        "burnout_score": (0, 10),
-        "stress_level": (1, 10),
     }
     all_ranges = {**ranges, **symptom_scales}
 
@@ -141,7 +140,7 @@ def profile_frame(df: pd.DataFrame) -> dict:
     for alias in df.attrs.get("legacy_column_aliases", []):
         warnings.append(f"LEGACY_COLUMN_ALIAS:{alias}")
     # Check for unknown columns vs expected
-    expected = set(REQUIRED_COLUMNS) | {"stress_level"}
+    expected = set(REQUIRED_COLUMNS)
     unknown = [c for c in columns if c not in expected]
     if unknown:
         warnings.append("UNKNOWN_COLUMNS")

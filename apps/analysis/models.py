@@ -153,6 +153,12 @@ class AssessmentResult(models.Model):
     """
 
     class DecisionCategory(models.TextChoices):
+        # Current categories (derived from V only).
+        RISIKO_TINGGI = "RISIKO_TINGGI", "Risiko Tinggi"
+        RISIKO_SEDANG = "RISIKO_SEDANG", "Risiko Sedang"
+        RISIKO_RENDAH = "RISIKO_RENDAH", "Risiko Rendah"
+        # Legacy categories kept for old rows and admin filters. New rows
+        # never write these values.
         TINDAK_LANJUT_SEGERA = "TINDAK_LANJUT_SEGERA", "Tindak Lanjut Segera"
         ASESMEN_LANJUTAN = "ASESMEN_LANJUTAN", "Asesmen Lanjutan"
         PENCEGAHAN_AKTIF = "PENCEGAHAN_AKTIF", "Pencegahan Aktif"
@@ -189,14 +195,18 @@ class AssessmentResult(models.Model):
     factor_contributions = models.JSONField(default=dict)  # w_i * r_i
     dominant_factors = models.JSONField(default=list)
 
-    # Symptom results
+    # Symptom inputs (kept for legacy rows; new results do not write S).
     S = models.FloatField(null=True, blank=True)
     symptom_scores = models.JSONField(default=dict)
 
     # Decision
-    decision_category = models.CharField(max_length=30, choices=DecisionCategory.choices, blank=True)
-    override = models.BooleanField(default=False)
-    override_reason = models.CharField(max_length=100, blank=True)
+    decision_category = models.CharField(
+        max_length=30, choices=DecisionCategory.choices, blank=True, null=True
+    )
+    # Removed from the decision logic; kept only so legacy rows stay readable.
+    override = models.BooleanField(default=None, null=True, blank=True)
+    override_reason = models.CharField(max_length=100, blank=True, null=True)
+    alternative_scores = models.JSONField(default=None, null=True, blank=True)
     recommendations = models.JSONField(default=list)
     warnings = models.JSONField(default=list)
 

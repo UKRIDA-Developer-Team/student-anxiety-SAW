@@ -210,7 +210,16 @@ def _train_parameter_in_background(dataset_id, param_id, alpha, n_estimators):
         param.model_report = report
         param.save()
     except ValueError as e:
-        detail = "Kolom target anxiety_score tidak ditemukan." if str(e) == "MISSING_TARGET" else "Gagal melatih model."
+        message = str(e)
+        if message == "MISSING_TARGET":
+            detail = "Kolom target anxiety_score tidak ditemukan."
+        elif message.startswith("MISSING_FEATURE:"):
+            detail = (
+                "Kolom faktor wajib tidak ditemukan atau kosong: "
+                + message.split(":", 1)[1]
+            )
+        else:
+            detail = "Gagal melatih model."
         _mark_training_failed(param_id, detail)
         return
     except Exception:

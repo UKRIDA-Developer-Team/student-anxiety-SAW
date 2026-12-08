@@ -1,9 +1,15 @@
 # Audit SAW (Existing Codebase)
 
 Tanggal audit: 2026-10-28
-Status terakhir: 2026-12-03 — sebagian besar temuan sudah diselesaikan.
+Status terakhir: 2026-12-08 — refactor V-only (lihat `CHANGELOG.md`).
 Dokumen ini dipertahankan sebagai catatan historis; status implementasi ada di
 bagian di bawah.
+
+> **Pembaruan (2026-12-08):** status gejala S, override O1–O3, dan matriks
+> V x S sudah dihapus. V kini memakai **8 faktor risiko** (termasuk
+> `stress_level`), kategori diturunkan dari V saja, dan rekomendasi memakai
+> peta per-kriteria. Bagian "Status implementasi (2026-12-03)" di bawah adalah
+> snapshot historis.
 
 ## Status implementasi (2026-12-03)
 - Normalisasi SAW sudah memakai rentang tetap `(x-min)/(max-min)` /

@@ -79,6 +79,7 @@ def test_missing_factor_uses_neutral_fallback_and_is_not_dominant():
     assert result["factor_status"]["sleep_hours"] == "measured"
     assert "MISSING_FACTOR:academic_performance" in result["warnings"]
     assert "FACTOR_FALLBACK:academic_performance:neutral" in result["warnings"]
+    assert "academic_performance" not in result["recommendation_scores"]
     assert all(
         item["factor"] != "academic_performance"
         for item in result["dominant_factors"]
@@ -90,20 +91,20 @@ def test_missing_factor_uses_neutral_fallback_and_is_not_dominant():
 
 
 @pytest.mark.django_db
-def test_missing_symptoms_are_excluded_from_s():
+def test_missing_anxiety_is_not_used_for_recommendations():
     result = scoring.assess_student({"sleep_hours": 1.0}, symptoms={}, questionnaire=True)
 
-    assert result["S"] is None
-    assert result["s_measured"] is False
+    assert "anxiety_score" not in result["recommendation_scores"]
     assert result["symptom_scores"] == {}
+    assert result["symptom_status"]["anxiety"] == "missing"
+    assert "S" not in result
+    assert "s_measured" not in result
     assert "MISSING_SYMPTOM:anxiety_score" in result["warnings"]
-    assert "MISSING_SYMPTOM:burnout_score" in result["warnings"]
-    assert "MISSING_SYMPTOM:stress_level" in result["warnings"]
     assert "NO_SYMPTOM_DATA" in result["warnings"]
 
 
 @pytest.mark.django_db
-def test_partial_symptoms_are_averaged_without_dilution():
+def test_anxiety_is_a_map_input_without_an_s_score():
     result = scoring.assess_student(
         {"sleep_hours": 0.0},
         symptoms={"anxiety_score": 10},
@@ -111,17 +112,21 @@ def test_partial_symptoms_are_averaged_without_dilution():
     )
 
     assert result["symptom_scores"] == {"anxiety": pytest.approx(10 / 21)}
-    assert result["S"] == pytest.approx(10 / 21)
+    assert result["recommendation_scores"]["anxiety_score"] == pytest.approx(10 / 21)
+    assert "S" not in result
     assert "MISSING_SYMPTOM:anxiety_score" not in result["warnings"]
-    assert "MISSING_SYMPTOM:burnout_score" in result["warnings"]
-    assert "MISSING_SYMPTOM:stress_level" in result["warnings"]
 
 
-def test_overrides_are_skipped_when_their_inputs_are_missing():
-    assert decision.check_overrides(anxiety_score=None, S=None)["override"] is False
-    assert decision.check_overrides(anxiety_score=15)["reason"] == "O2"
-    assert decision.check_overrides(S=0.80)["reason"] == "O3"
-    assert decision.decide_category(0.10, 0.90)["override_reason"] == "O3"
+def test_v_level_uses_existing_thresholds_and_maps_to_new_categories():
+    assert decision.v_level(0.61) == "high"
+    assert decision.v_level(0.60) == "medium"
+    assert decision.v_level(0.35) == "medium"
+    assert decision.v_level(0.34) == "low"
+    assert decision.CATEGORY_BY_V_LEVEL == {
+        "high": "RISIKO_TINGGI",
+        "medium": "RISIKO_SEDANG",
+        "low": "RISIKO_RENDAH",
+    }
 
 
 @pytest.mark.django_db
@@ -181,19 +186,62 @@ def test_dashboard_does_not_report_missing_anxiety_as_zero():
 
 
 @pytest.mark.django_db
-def test_burnout_symptom_question_feeds_both_saw_and_symptom_status():
+def test_burnout_symptom_question_feeds_the_saw_factor():
     _question("burnout", "burnout", question_type="symptom")
 
     mapped = map_answers({"burnout": 3})
 
     assert mapped["factors"]["burnout_score"] == pytest.approx(1.0)
-    assert mapped["symptoms"]["burnout_score"] == pytest.approx(10.0)
-    assert mapped["factor_sources"]["burnout_score"] == "symptom_question"
+    assert "burnout_score" not in mapped["symptoms"]
+    assert mapped["factor_sources"]["burnout_score"] == "answered"
 
     result = scoring.assess_student(**mapped)
 
     assert result["factor_scores"]["burnout_score"] == pytest.approx(1.0)
-    assert result["symptom_scores"]["burnout"] == pytest.approx(1.0)
-    assert result["S"] == pytest.approx(1.0)
-    assert "MISSING_SYMPTOM:burnout_score" not in result["warnings"]
-    assert result["override_reason"] == "O3"
+    assert result["recommendation_scores"]["burnout_score"] == pytest.approx(1.0)
+    assert "S" not in result
+    assert "override_reason" not in result
+
+
+@pytest.mark.django_db
+def test_stress_symptom_question_is_routed_to_the_risk_factor():
+    _question("stress", "stress", question_type="symptom")
+
+    mapped = map_answers({"stress": 2})
+
+    assert mapped["factors"]["stress_level"] == pytest.approx(2 / 3)
+    assert "stress_level" not in mapped["symptoms"]
+
+    result = scoring.assess_student(**mapped)
+
+    assert result["factor_scores"]["stress_level"] == pytest.approx(2 / 3)
+    assert result["recommendation_scores"]["stress_level"] == pytest.approx(2 / 3)
+
+
+@pytest.mark.django_db
+def test_legacy_seven_weight_parameter_falls_back_to_expert_weights():
+    legacy = {
+        "study_hours": 0.10,
+        "academic_performance": 0.10,
+        "sleep_hours": 0.19,
+        "physical_activity": 0.10,
+        "burnout_score": 0.13,
+        "financial_stress": 0.16,
+        "family_expectation": 0.22,
+    }
+    ParameterSPK.objects.create(
+        version="legacy-seven",
+        is_active=True,
+        weights_final=legacy,
+        weights_expert=legacy,
+        weights_data={},
+    )
+
+    params = parameters.get_active_parameters(force_refresh=True)
+
+    assert "INVALID_ACTIVE_PARAMS" in params["warnings"]
+    assert set(params["weights_final"]) == set(saw.RISK_FACTORS)
+    assert sum(params["weights_final"].values()) == pytest.approx(1.0)
+
+    result = scoring.assess_student({"sleep_hours": 1.0}, questionnaire=True)
+    assert result["V"] is not None

@@ -27,28 +27,25 @@ FACTOR_DIRECTIONS = {
     "burnout_score": "benefit",
     "financial_stress": "benefit",
     "family_expectation": "benefit",
+    "stress_level": "benefit",
 }
 
 DEFAULT_THRESHOLDS = {
     "v_low": 0.35,
     "v_high": 0.60,
-    "s_high": 0.50,
-    "s_critical": 0.80,
     "dominant_r_threshold": 0.70,
-    # O2: anxiety score at or above this value triggers immediate follow-up.
-    "anxiety_critical": 15.0,
 }
 
 SYMPTOM_SCALES = {
     "anxiety_score": {"min": 0, "max": 21},
-    "burnout_score": {"min": 0, "max": 10},
-    "stress_level": {"min": 1, "max": 10},
 }
 
 SYMPTOM_KEYS = tuple(SYMPTOM_SCALES.keys())
 
 # Question factor keys in the admin UI use short names ("anxiety") while the
-# scoring payload uses the canonical names ("anxiety_score").
+# scoring payload uses the canonical names ("anxiety_score"). Legacy symptom
+# aliases for burnout/stress are kept so old questions still map; the answer
+# is routed to the matching risk factor because both are now part of V.
 SYMPTOM_KEY_ALIASES = {
     "anxiety": "anxiety_score",
     "anxiety_score": "anxiety_score",
