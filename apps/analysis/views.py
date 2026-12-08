@@ -240,8 +240,9 @@ def map_answers(answers):
 
     # Coverage check: tell the caller which dimensions the question bank
     # cannot measure yet, so the result never looks complete when it is not.
-    # Burnout and stress are risk factors now; a legacy symptom question for
-    # either one is routed to its factor instead of a separate symptom score.
+    # Burnout is a risk factor now; a legacy symptom question for it is routed
+    # to its factor. stress_level was removed entirely, so stress questions are
+    # reported as unknown instead of being scored.
     factor_questions = {key: [] for key in saw.RISK_FACTORS}
     symptom_questions = {key: [] for key in scoring_config.SYMPTOM_KEYS}
     for code, question in questions.items():

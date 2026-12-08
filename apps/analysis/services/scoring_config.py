@@ -27,7 +27,6 @@ FACTOR_DIRECTIONS = {
     "burnout_score": "benefit",
     "financial_stress": "benefit",
     "family_expectation": "benefit",
-    "stress_level": "benefit",
 }
 
 DEFAULT_THRESHOLDS = {
@@ -43,16 +42,14 @@ SYMPTOM_SCALES = {
 SYMPTOM_KEYS = tuple(SYMPTOM_SCALES.keys())
 
 # Question factor keys in the admin UI use short names ("anxiety") while the
-# scoring payload uses the canonical names ("anxiety_score"). Legacy symptom
-# aliases for burnout/stress are kept so old questions still map; the answer
-# is routed to the matching risk factor because both are now part of V.
+# scoring payload uses the canonical names ("anxiety_score"). The burnout alias
+# stays because burnout is a risk factor now. Stress aliases are deliberately
+# absent: `stress_level` was removed entirely.
 SYMPTOM_KEY_ALIASES = {
     "anxiety": "anxiety_score",
     "anxiety_score": "anxiety_score",
     "burnout": "burnout_score",
     "burnout_score": "burnout_score",
-    "stress": "stress_level",
-    "stress_level": "stress_level",
 }
 
 # Questionnaire options are risk points (higher value = higher risk), not

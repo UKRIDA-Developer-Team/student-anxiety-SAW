@@ -69,7 +69,6 @@ RISK_FACTOR_LABELS = {
     "burnout_score": "Kelelahan (Burnout)",
     "financial_stress": "Tekanan Finansial",
     "family_expectation": "Ekspektasi Keluarga",
-    "stress_level": "Tingkat Stres",
 }
 
 def format_tanggal_id(d):

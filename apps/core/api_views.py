@@ -17,7 +17,8 @@ logger = logging.getLogger(__name__)
 
 
 FACTOR_KEYS = set(getattr(saw_services.saw, "RISK_FACTORS", []))
-# Burnout/stress are risk factors now; only anxiety remains a symptom input.
+# Burnout is a risk factor now; only anxiety remains a symptom input.
+# stress_level was removed entirely.
 SYMPTOM_KEYS = {"anxiety"}
 
 

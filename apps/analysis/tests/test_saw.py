@@ -7,15 +7,16 @@ import pytest
 from apps.analysis.services import parameters, saw, scoring_config
 
 
-def test_expert_weights_cover_eight_factors_and_sum_to_one():
+def test_expert_weights_cover_seven_factors_and_sum_to_one():
     assert set(parameters.EXPERT_WEIGHTS) == set(saw.RISK_FACTORS)
-    assert len(saw.RISK_FACTORS) == 8
+    assert len(saw.RISK_FACTORS) == 7
+    assert "stress_level" not in saw.RISK_FACTORS
+    assert "stress_level" not in saw.DEFAULT_CRITERION_RANGES
+    assert "stress_level" not in scoring_config.FACTOR_DIRECTIONS
     assert sum(parameters.EXPERT_WEIGHTS.values()) == pytest.approx(1.0)
-    assert saw.DEFAULT_CRITERION_RANGES["stress_level"] == (1, 10)
-    assert scoring_config.FACTOR_DIRECTIONS["stress_level"] == "benefit"
 
 
-def test_known_eight_factor_input_gives_expected_v():
+def test_known_seven_factor_input_gives_expected_v():
     # Every raw value below normalizes to 0.75 on its fixed range, so V is
     # simply 0.75 * sum(weights) = 0.75.
     factors = {
@@ -26,7 +27,6 @@ def test_known_eight_factor_input_gives_expected_v():
         "burnout_score": 7.5,
         "financial_stress": 4.0,
         "family_expectation": 4.0,
-        "stress_level": 7.75,
     }
     criteria = [
         {

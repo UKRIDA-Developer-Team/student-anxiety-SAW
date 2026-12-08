@@ -6,10 +6,10 @@ Dokumen ini dipertahankan sebagai catatan historis; status implementasi ada di
 bagian di bawah.
 
 > **Pembaruan (2026-12-08):** status gejala S, override O1–O3, dan matriks
-> V x S sudah dihapus. V kini memakai **8 faktor risiko** (termasuk
-> `stress_level`), kategori diturunkan dari V saja, dan rekomendasi memakai
-> peta per-kriteria. Bagian "Status implementasi (2026-12-03)" di bawah adalah
-> snapshot historis.
+> V x S sudah dihapus. V memakai **7 faktor risiko**; `stress_level` dihapus
+> seluruhnya dan bukan faktor V maupun kriteria rekomendasi. Kategori
+> diturunkan dari V saja, dan rekomendasi memakai peta per-kriteria. Bagian
+> "Status implementasi (2026-12-03)" di bawah adalah snapshot historis.
 
 ## Status implementasi (2026-12-03)
 - Normalisasi SAW sudah memakai rentang tetap `(x-min)/(max-min)` /
@@ -65,7 +65,7 @@ Menurut `IMPLEMENTATION_PLAN.md`, Opsi B mengharuskan:
 - Pertahankan signature publik yang dipakai view/modul lain - tambahkan argumen opsional atau wrapper baru.
 
 ## Temuan data/config
-- `apps/analysis/fixtures/initial_criteria.json` - ada 9 criteria (termasuk stress_level, anxiety_score, burnout_score?). Perlu dicek.
+- `apps/analysis/fixtures/initial_criteria.json` - sekarang 8 criteria; `stress_level` dihapus pada pembaruan 2026-12-08.
 - Belum ada model `ParameterSPK`. Perlu dibuat.
 - Belum ada modul `mining/` atau management command `train_spk`.
 - Ada tests untuk saw/insights (12 tests di pytest). Tests SAW saat ini menguji formula lama.

@@ -2,6 +2,11 @@
 
 Repo: UKRIDA-Developer-Team/student-anxiety-SAW (Django, apps/analysis/). Written against commit 9271974. The code is the source of truth. If it differs from this plan, follow the code and report the difference.
 
+> **Catatan eksekusi (2026-12-08):** atas keputusan pengguna, `stress_level`
+> dihapus seluruhnya. Implementasi memakai **7 faktor risiko**; `stress_level`
+> bukan faktor V dan bukan kriteria rekomendasi. Bagian lain rencana ini tetap
+> berlaku.
+
 ## Goal
 
 1. Remove the symptom score S, the overrides O1-O3 and the V x S decision matrix.

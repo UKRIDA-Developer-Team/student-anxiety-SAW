@@ -150,9 +150,9 @@ def assess_student(
     symptom_sources = dict(symptom_sources or {})
 
     # Factors: prefer the dedicated factor key, falling back to a symptom key
-    # only when the same dimension is not supplied as a factor. Burnout and
-    # stress are normal risk factors now, so legacy symptom payloads still
-    # contribute to V.
+    # only when the same dimension is not supplied as a factor. Burnout is a
+    # normal risk factor now, so legacy burnout symptom payloads still
+    # contribute to V. stress_level was removed entirely.
     factors_clean = {}
     for key in saw.RISK_FACTORS:
         raw = factors.get(key, symptoms.get(key))

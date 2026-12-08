@@ -9,8 +9,9 @@ from typing import Any, Dict, Iterable, Mapping, Sequence, Tuple, Union
 # A "criterion spec" can be a Criterion model instance or a plain dict
 CriterionLike = Any
 
-# Risk factors for SAW (Opsi B). V is the only risk index; burnout and stress
-# are normal risk factors, not a separate symptom score.
+# Risk factors for SAW (Opsi B). V is the only risk index; burnout is a normal
+# risk factor. `stress_level` is intentionally not used: it was removed
+# entirely, unlike anxiety which stays outside V as a map input.
 RISK_FACTORS = [
     "study_hours",
     "academic_performance",
@@ -19,7 +20,6 @@ RISK_FACTORS = [
     "burnout_score",
     "financial_stress",
     "family_expectation",
-    "stress_level",
 ]
 
 # Anxiety stays outside V because it is the mining target. It is still a map
@@ -43,7 +43,6 @@ DEFAULT_CRITERION_RANGES = {
     "burnout_score": (0, 10),
     "financial_stress": (1, 5),
     "family_expectation": (1, 5),
-    "stress_level": (1, 10),
     # Legacy alias kept for old datasets/rows.
     "study_hours_per_day": (0, 12),
 }

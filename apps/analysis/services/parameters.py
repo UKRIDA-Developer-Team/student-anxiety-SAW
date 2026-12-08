@@ -17,16 +17,16 @@ from apps.analysis.services.scoring_config import (
 )
 
 
-# Expert weights as per plan (temporary, replace with AHP)
+# Expert weights for the seven risk factors (temporary, replace with AHP).
+# `stress_level` is removed entirely and has no weight.
 EXPERT_WEIGHTS = {
-    "study_hours": 0.09,
-    "academic_performance": 0.09,
-    "sleep_hours": 0.17,
-    "physical_activity": 0.09,
-    "burnout_score": 0.12,
-    "financial_stress": 0.14,
-    "family_expectation": 0.20,
-    "stress_level": 0.10,
+    "study_hours": 0.10,
+    "academic_performance": 0.10,
+    "sleep_hours": 0.19,
+    "physical_activity": 0.10,
+    "burnout_score": 0.13,
+    "financial_stress": 0.16,
+    "family_expectation": 0.22,
 }
 
 # Alternative names mapping

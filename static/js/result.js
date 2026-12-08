@@ -11,7 +11,6 @@
   var SYMPTOM_LABELS = {
     anxiety: "Kecemasan",
     burnout: "Kelelahan (burnout)",
-    stress: "Stres",
   };
 
   function el(tag, cls, text) {

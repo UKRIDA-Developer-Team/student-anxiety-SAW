@@ -13,7 +13,7 @@ import pandas as pd
 from apps.analysis.services import saw
 
 
-# Columns the mining pipeline needs (8 risk factors + regression target).
+# Columns the mining pipeline needs (7 risk factors + regression target).
 REQUIRED_COLUMNS = [*saw.RISK_FACTORS, "anxiety_score"]
 
 # Old datasets may still use the previous column name.
@@ -88,7 +88,7 @@ def profile_frame(df: pd.DataFrame) -> dict:
     # Check against known ranges
     ranges = dict(saw.DEFAULT_CRITERION_RANGES)
     # Anxiety is the only symptom scale not already covered by criterion
-    # ranges (burnout and stress are normal risk factors now).
+    # ranges (burnout is a normal risk factor; stress_level was removed).
     symptom_scales = {
         "anxiety_score": (0, 21),
     }

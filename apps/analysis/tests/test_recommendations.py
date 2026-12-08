@@ -129,9 +129,10 @@ def test_high_category_always_appends_konseling_when_not_selected():
     assert [rec.get("key") for rec in recs].count("Konseling") == 1
 
 
-def test_expert_weights_have_eight_values_summing_to_one():
+def test_expert_weights_have_seven_values_summing_to_one():
     assert set(parameters.EXPERT_WEIGHTS) == set(saw.RISK_FACTORS)
-    assert len(parameters.EXPERT_WEIGHTS) == 8
+    assert len(parameters.EXPERT_WEIGHTS) == 7
+    assert "stress_level" not in parameters.EXPERT_WEIGHTS
     assert sum(parameters.EXPERT_WEIGHTS.values()) == pytest.approx(1.0)
 
 

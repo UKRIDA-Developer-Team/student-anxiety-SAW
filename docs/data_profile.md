@@ -1,7 +1,7 @@
 # Data Profile
 
 Tanggal audit: 2026-10-28
-Status terakhir: 2026-12-03 — profil di bawah mencerminkan implementasi saat ini.
+Status terakhir: 2026-12-08 — profil di bawah mencerminkan implementasi saat ini.
 
 ## Sumber data
 
@@ -28,16 +28,14 @@ Faktor risiko (7):
 | `financial_stress` | 1–5 | benefit |
 | `family_expectation` | 1–5 | benefit |
 
-Gejala (dipakai untuk status S, bukan bobot SAW):
+Gejala (bukan bobot SAW; dipakai untuk rekomendasi):
 
 | Kolom | Rentang normalisasi |
 | --- | --- |
 | `anxiety_score` | 0–21 |
-| `burnout_score` | 0–10 |
-| `stress_level` | 1–10 |
 
-`burnout_score` sengaja muncul di kedua kelompok: ia faktor risiko SAW dan
-komponen status gejala.
+`burnout_score` adalah faktor risiko SAW. `anxiety_score` tetap menjadi target
+mining dan input peta rekomendasi. `stress_level` dihapus dan tidak dipakai.
 
 ## Alias dan validasi
 

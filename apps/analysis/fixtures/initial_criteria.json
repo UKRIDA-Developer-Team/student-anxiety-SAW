@@ -4,7 +4,7 @@
     "pk": 1,
     "fields": {
       "name": "Student Anxiety Handling (SAW)",
-      "description": "Default project ported from SPK2026_SAW_cutver.ipynb: 9 anxiety-domain criteria, equal weights (1/9 each), all normalized so higher = more urgent.",
+      "description": "Default project ported from SPK2026_SAW_cutver.ipynb: 8 anxiety-domain criteria, equal weights (1/8 each), all normalized so higher = more urgent. stress_level was removed entirely.",
       "created_at": "2026-01-01T00:00:00Z",
       "updated_at": "2026-01-01T00:00:00Z"
     }
@@ -17,7 +17,7 @@
       "name": "study_hours",
       "display_name": "Study hours",
       "type": "benefit",
-      "weight": 0.1111111111111111,
+      "weight": 0.125,
       "order": 1
     }
   },
@@ -29,7 +29,7 @@
       "name": "academic_performance",
       "display_name": "Academic performance",
       "type": "cost",
-      "weight": 0.1111111111111111,
+      "weight": 0.125,
       "order": 2
     }
   },
@@ -41,7 +41,7 @@
       "name": "anxiety_score",
       "display_name": "Anxiety score",
       "type": "benefit",
-      "weight": 0.1111111111111111,
+      "weight": 0.125,
       "order": 3
     }
   },
@@ -53,7 +53,7 @@
       "name": "sleep_hours",
       "display_name": "Sleep hours",
       "type": "cost",
-      "weight": 0.1111111111111111,
+      "weight": 0.125,
       "order": 4
     }
   },
@@ -65,7 +65,7 @@
       "name": "physical_activity",
       "display_name": "Physical activity",
       "type": "cost",
-      "weight": 0.1111111111111111,
+      "weight": 0.125,
       "order": 5
     }
   },
@@ -77,7 +77,7 @@
       "name": "financial_stress",
       "display_name": "Financial stress",
       "type": "benefit",
-      "weight": 0.1111111111111111,
+      "weight": 0.125,
       "order": 6
     }
   },
@@ -89,7 +89,7 @@
       "name": "family_expectation",
       "display_name": "Family expectation",
       "type": "benefit",
-      "weight": 0.1111111111111111,
+      "weight": 0.125,
       "order": 7
     }
   },
@@ -101,20 +101,8 @@
       "name": "burnout_score",
       "display_name": "Burnout score",
       "type": "benefit",
-      "weight": 0.1111111111111111,
+      "weight": 0.125,
       "order": 8
-    }
-  },
-  {
-    "model": "analysis.criterion",
-    "pk": 9,
-    "fields": {
-      "project": 1,
-      "name": "stress_level",
-      "display_name": "Stress level",
-      "type": "benefit",
-      "weight": 0.1111111111111111,
-      "order": 9
     }
   }
 ]

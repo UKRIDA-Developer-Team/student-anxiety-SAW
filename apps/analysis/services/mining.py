@@ -29,7 +29,6 @@ FACTOR_DIRECTIONS_FALLBACK = {
     "burnout_score": "benefit",
     "financial_stress": "benefit",
     "family_expectation": "benefit",
-    "stress_level": "benefit",
 }
 
 

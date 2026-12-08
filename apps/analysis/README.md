@@ -22,7 +22,7 @@ All primary keys are UUIDs.
 
 | Module | Responsibility |
 | --- | --- |
-| `saw.py` | Pure SAW: fixed-range normalization (clipped to `[0,1]`), weighted sum, ranking. `RISK_FACTORS` are the eight factors including `burnout_score` and `stress_level`; `anxiety_score` stays outside V as the mining target and a map input. |
+| `saw.py` | Pure SAW: fixed-range normalization (clipped to `[0,1]`), weighted sum, ranking. `RISK_FACTORS` are the seven factors including `burnout_score`; `anxiety_score` stays outside V as the mining target and a map input. `stress_level` is not used. |
 | `preprocessing.py` | CSV reading, legacy-column aliasing, cleaning/profile helpers |
 | `mining.py` | Random-Forest feature importances, expert/data blending by `alpha`, direction checks, validation and sensitivity metrics. Pure computation; callers pass `expert_weights`. |
 | `parameters.py` | Loads the active `ParameterSPK` (cached), validates weights, falls back to expert weights with `NO_ACTIVE_PARAMS` / `INVALID_ACTIVE_PARAMS` |
@@ -32,12 +32,13 @@ All primary keys are UUIDs.
 | `insights.py` | Legacy urgency tertiles and recommendation groups |
 | `runner.py` | Orchestrates project runs and persists `AnalysisRun` |
 
-Weights are applied to the eight risk factors. `stress_level` is a normal risk
+Weights are applied to the seven risk factors. `burnout_score` is a normal risk
 factor inside V; `anxiety_score` stays outside V as the mining target and a map
-input for the Konseling recommendation. The category is derived from V only
-(`> 0.60` high, `< 0.35` low, otherwise medium). `alpha` comes from the training
-report and defaults to 0.0 under 30 valid rows, 0.3 under 100, and 0.5
-otherwise.
+input for the Konseling recommendation. `stress_level` was removed entirely and
+is neither a risk factor nor a recommendation criterion. The category is derived
+from V only (`> 0.60` high, `< 0.35` low, otherwise medium). `alpha` comes from
+the training report and defaults to 0.0 under 30 valid rows, 0.3 under 100, and
+0.5 otherwise.
 
 ## Training (`management/commands/train_spk.py`)
 
@@ -50,11 +51,11 @@ otherwise.
 
 The CSV needs a numeric `anxiety_score` target plus the risk-factor columns
 (`study_hours`, `academic_performance`, `sleep_hours`, `physical_activity`,
-`burnout_score`, `financial_stress`, `family_expectation`, `stress_level`).
-A missing or entirely empty factor column is a clear training error, not silent
-zero-imputation. The legacy alias `study_hours_per_day` is accepted. A version
-is saved inactive unless `--activate` is passed; activating it invalidates the
-parameter cache.
+`burnout_score`, `financial_stress`, `family_expectation`). `stress_level` is
+not required and is not used. A missing or entirely empty factor column is a
+clear training error, not silent zero-imputation. The legacy alias
+`study_hours_per_day` is accepted. A version is saved inactive unless
+`--activate` is passed; activating it invalidates the parameter cache.
 
 ## API (mounted at `/api/v1/analysis/`)
 

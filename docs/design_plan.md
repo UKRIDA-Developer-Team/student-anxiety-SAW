@@ -10,10 +10,10 @@ Dokumen ini menjelaskan cara menambahkan data mining ke SAW yang sudah ada di pr
 > `CHANGELOG.md` dan `apps/analysis/README.md` untuk perilaku yang berlaku.
 >
 > **Pembaruan (2026-12-08):** refactor V-only menghapus S, override O1–O3, dan
-> matriks V x S. `stress_level` sekarang menjadi faktor risiko kedelapan di
-> dalam V, kategori diturunkan dari V saja, dan rekomendasi memakai peta
-> per-kriteria. Rancangan di bawah adalah riwayat; lihat `CHANGELOG.md` untuk
-> perilaku yang berlaku.
+> matriks V x S. V memakai **7 faktor risiko**; `stress_level` dihapus
+> seluruhnya dan bukan faktor V maupun kriteria rekomendasi. Kategori
+> diturunkan dari V saja, dan rekomendasi memakai peta per-kriteria. Rancangan
+> di bawah adalah riwayat; lihat `CHANGELOG.md` untuk perilaku yang berlaku.
 
 ## 1. Alur besar
 

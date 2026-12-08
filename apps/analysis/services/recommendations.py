@@ -12,12 +12,12 @@ from typing import Any, Dict, List, Optional
 
 
 # Action groups land in the same buckets as the notebook's ALTERNATIVE_MAP.
-# ``stress_level`` is a normal risk factor and sits under Konseling.
+# ``stress_level`` is removed entirely and is not a map criterion.
 ALTERNATIVE_MAP = {
     "Belajar": ["study_hours", "academic_performance"],
     "Tidur": ["sleep_hours"],
     "Olahraga": ["physical_activity"],
-    "Konseling": ["anxiety_score", "burnout_score", "stress_level"],
+    "Konseling": ["anxiety_score", "burnout_score"],
     "Rekreasi": ["financial_stress", "family_expectation"],
 }
 

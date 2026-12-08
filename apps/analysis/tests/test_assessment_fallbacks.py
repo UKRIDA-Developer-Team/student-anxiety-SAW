@@ -204,36 +204,39 @@ def test_burnout_symptom_question_feeds_the_saw_factor():
 
 
 @pytest.mark.django_db
-def test_stress_symptom_question_is_routed_to_the_risk_factor():
+def test_stress_question_is_ignored_and_reported_as_unknown():
+    _question("sleep", "sleep_hours")
     _question("stress", "stress", question_type="symptom")
 
-    mapped = map_answers({"stress": 2})
+    mapped = map_answers({"sleep": 1, "stress": 2})
 
-    assert mapped["factors"]["stress_level"] == pytest.approx(2 / 3)
+    assert "stress_level" not in mapped["factors"]
     assert "stress_level" not in mapped["symptoms"]
+    assert "UNKNOWN_SYMPTOM_KEY:stress:stress" in mapped["warnings"]
 
     result = scoring.assess_student(**mapped)
 
-    assert result["factor_scores"]["stress_level"] == pytest.approx(2 / 3)
-    assert result["recommendation_scores"]["stress_level"] == pytest.approx(2 / 3)
+    assert "stress_level" not in result["factor_scores"]
+    assert "stress_level" not in result["recommendation_scores"]
 
 
 @pytest.mark.django_db
-def test_legacy_seven_weight_parameter_falls_back_to_expert_weights():
-    legacy = {
-        "study_hours": 0.10,
-        "academic_performance": 0.10,
-        "sleep_hours": 0.19,
-        "physical_activity": 0.10,
-        "burnout_score": 0.13,
-        "financial_stress": 0.16,
-        "family_expectation": 0.22,
+def test_invalid_eight_weight_parameter_falls_back_to_expert_weights():
+    stale = {
+        "study_hours": 0.09,
+        "academic_performance": 0.09,
+        "sleep_hours": 0.17,
+        "physical_activity": 0.09,
+        "burnout_score": 0.12,
+        "financial_stress": 0.14,
+        "family_expectation": 0.20,
+        "stress_level": 0.10,
     }
     ParameterSPK.objects.create(
-        version="legacy-seven",
+        version="stale-eight",
         is_active=True,
-        weights_final=legacy,
-        weights_expert=legacy,
+        weights_final=stale,
+        weights_expert=stale,
         weights_data={},
     )
 
@@ -241,6 +244,7 @@ def test_legacy_seven_weight_parameter_falls_back_to_expert_weights():
 
     assert "INVALID_ACTIVE_PARAMS" in params["warnings"]
     assert set(params["weights_final"]) == set(saw.RISK_FACTORS)
+    assert "stress_level" not in params["weights_final"]
     assert sum(params["weights_final"].values()) == pytest.approx(1.0)
 
     result = scoring.assess_student({"sleep_hours": 1.0}, questionnaire=True)
